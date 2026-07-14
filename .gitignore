@@ -1,0 +1,9 @@
+.venv/
+.uv-cache/
+__pycache__/
+*.py[cod]
+log/
+cmd.log
+*.egg-info/
+uv.lock
+jobs/

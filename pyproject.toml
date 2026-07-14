@@ -1,0 +1,61 @@
+[project]
+name = "spb-data-pipeline"
+version = "0.1.0"
+description = "Reusable SPB experiment data-analysis pipeline"
+readme = "README.md"
+requires-python = "==3.12.*"
+dependencies = [
+    "emcfile",
+    "extra-data>=1.20",
+    "h5py>=3.11",
+    "job-helper",
+    "marimo>=0.23.5",
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "polars>=1.0",
+]
+
+[project.scripts]
+spb-vds = "spb_pipeline.vds.generate:main"
+spb-vds-validate = "spb_pipeline.vds.validate:main"
+spb-vds-jobs = "spb_pipeline.vds.build_job_manifest:main"
+spb-vds-meta = "spb_pipeline.preprocessing.vds_metadata:main"
+spb-vds-meta-jobs = "spb_pipeline.preprocessing.build_metadata_job_manifest:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv]
+cache-dir = ".uv-cache"
+
+[tool.uv.sources]
+emcfile = { git = "https://github.com/szsdk/emcfile" }
+job-helper = { git = "ssh://git@github.com/szsdk/JobHelper.git" }
+
+[tool.job_helper.commands]
+tools = "job_helper.cli.tools"
+
+[tool.job_helper.scheduler]
+name = "slurm"
+
+[tool.job_helper.repo_watcher]
+watched_repos = []
+
+[tool.job_helper.project]
+log_dir = "log/project"
+
+[tool.job_helper.cli]
+logging_cmd = true
+log_file = "log/cmd.log"
+serialize_log = true
+
+[tool.job_helper.server]
+ip = "0.0.0.0"
+port = 8001
+
+[tool.job_helper.scheduler.config]
+log_dir = "log/slurm"
