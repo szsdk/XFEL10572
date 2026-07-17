@@ -4,6 +4,7 @@ __generated_with = "0.23.14"
 app = marimo.App(width="full")
 
 with app.setup(hide_code=True):
+    import os
     from pathlib import Path
 
     import fire
@@ -21,17 +22,16 @@ with app.setup(hide_code=True):
         summarize_run_states,
         within_run_effects,
     )
+    from spb_pipeline.config import load_config
 
-    DEFAULT_WORKDIR = Path(
-        "/gpfs/exfel/u/scratch/SPB/202601/p010572/fitting/"
-        "au_bipyramids_selected_generalized_s4"
+    PIPELINE_CONFIG = load_config(
+        os.environ.get("SPB_PIPELINE_CONFIG", "configs/current.toml")
     )
-    DEFAULT_METADATA_DIR = Path(
-        "/gpfs/exfel/u/scratch/SPB/202601/p010572/vds"
+    DEFAULT_WORKDIR = (
+        PIPELINE_CONFIG.fitting_dir / "au_bipyramids_selected_generalized_s4"
     )
-    DEFAULT_RUN_INFO = Path(
-        "/gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/XFEL10572/run_info.csv"
-    )
+    DEFAULT_METADATA_DIR = PIPELINE_CONFIG.metadata_dir
+    DEFAULT_RUN_INFO = PIPELINE_CONFIG.run_info_file or Path("run_info.csv")
     DEFAULT_OUTPUT_DIR = DEFAULT_WORKDIR / "pump_probe_statistics"
     CORE_PARAMETERS = (
         "length_nm",

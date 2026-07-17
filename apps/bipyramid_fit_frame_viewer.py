@@ -4,6 +4,7 @@ __generated_with = "0.23.14"
 app = marimo.App(width="wide")
 
 with app.setup(hide_code=True):
+    import os
     from pathlib import Path
 
     import emcfile
@@ -23,25 +24,15 @@ with app.setup(hide_code=True):
     )
     import yaml
 
-    from spb_pipeline.fitting import MCMCJobArgs
+    from spb_pipeline.config import load_config
+    from spb_pipeline.fitting import MCMCJobArgs, flatten_structured
 
-    DEFAULT_WORKDIR = Path(
-        "/gpfs/exfel/u/scratch/SPB/202601/p010572/fitting/"
-        "au_bipyramids_selected_fivefold"
+    PIPELINE_CONFIG = load_config(
+        os.environ.get("SPB_PIPELINE_CONFIG", "configs/current.toml")
     )
-
-
-@app.function(hide_code=True)
-def flatten_structured(array: np.ndarray, prefix: str = "") -> dict[str, np.ndarray]:
-    if array.dtype.names is None:
-        if array.dtype.subdtype is not None:
-            flat = array.reshape(len(array), -1)
-            return {f"{prefix}{i}": flat[:, i] for i in range(flat.shape[1])}
-        return {prefix.rstrip("_"): array}
-    columns = {}
-    for name in array.dtype.names:
-        columns.update(flatten_structured(array[name], f"{prefix}{name}_"))
-    return columns
+    DEFAULT_WORKDIR = (
+        PIPELINE_CONFIG.fitting_dir / "au_bipyramids_selected_fivefold"
+    )
 
 
 @app.function(hide_code=True)
@@ -174,28 +165,6 @@ def _(frame_table):
 
 
 @app.cell(hide_code=True)
-def _():
-    # row = frame_table.row(frame_ui.value, named=True)
-    # identity_names = [
-    #     name
-    #     for name in ("run", "train_id", "pulse_id", "frame_id", "hit_id", "emc_id")
-    #     if name in row
-    # ]
-    # summary = {name: row[name] for name in identity_names}
-    # summary.update(
-    #     length_nm=model_length_to_nm(row["particle_obj_length"]),
-    #     diameter_nm=model_length_to_nm(row["particle_obj_diameter"]),
-    #     tip_diameter_nm=model_length_to_nm(row["particle_obj_tip_diameter"]),
-    #     score=row["max_score"],
-    # )
-    # mo.ui.table(
-    #     [{"quantity": key, "value": value} for key, value in summary.items()],
-    #     selection=None,
-    # )
-    return
-
-
-@app.cell(hide_code=True)
 def _(
     args,
     best_params,
@@ -269,11 +238,6 @@ def _(fitted_model):
     #     fov=(1.0, 1.0),   # degrees
     # )
     fitted_scene.show()
-    return
-
-
-@app.cell
-def _():
     return
 
 

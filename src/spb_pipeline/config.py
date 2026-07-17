@@ -30,6 +30,11 @@ class PipelineConfig:
     slurm_time: str = "01:00:00"
     slurm_memory: str = "4G"
 
+    @property
+    def fitting_dir(self) -> Path:
+        """Directory for fitting products alongside reconstruction outputs."""
+        return self.reconstruction_dir.parent / "fitting"
+
     @classmethod
     def from_toml(cls, path: Path) -> "PipelineConfig":
         with path.open("rb") as stream:

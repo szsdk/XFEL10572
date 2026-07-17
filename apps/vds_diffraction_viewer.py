@@ -269,12 +269,6 @@ def _(inner_litpixel_sums, litpixel_min_slider):
     return (selected_indices,)
 
 
-@app.cell
-def _(selected_file):
-    run = int(selected_file[1:5]) if selected_file else None
-    return
-
-
 @app.cell(hide_code=True)
 def _(
     DETECTOR_PATH,
@@ -359,7 +353,6 @@ def _():
 @app.cell
 def _():
     keep_lims = mo.ui.run_button(label="Keep lim")
-    reset_lims = mo.ui.run_button(label="Reset lim")
     return (keep_lims,)
 
 
@@ -382,7 +375,7 @@ def _(
     vmin_slider,
 ):
     fig_pattern, ax = plt.subplots(figsize=(10, 10))
-    imshow_obj = ax.imshow(
+    ax.imshow(
         rendered,
         extent=get_rendered_extent(DETECTOR_PATH),
         origin="lower",

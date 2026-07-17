@@ -4,6 +4,7 @@ __generated_with = "0.23.14"
 app = marimo.App(width="full")
 
 with app.setup(hide_code=True):
+    import os
     from pathlib import Path
 
     import fire
@@ -14,11 +15,14 @@ with app.setup(hide_code=True):
     import numpy as np
     import polars as pl
 
-    from spb_pipeline.fitting import model_length_to_nm
+    from spb_pipeline.config import load_config
+    from spb_pipeline.fitting import flatten_structured, model_length_to_nm
 
-    DEFAULT_WORKDIR = Path(
-        "/gpfs/exfel/u/scratch/SPB/202601/p010572/fitting/"
-        "au_bipyramids_selected_fivefold"
+    PIPELINE_CONFIG = load_config(
+        os.environ.get("SPB_PIPELINE_CONFIG", "configs/current.toml")
+    )
+    DEFAULT_WORKDIR = (
+        PIPELINE_CONFIG.fitting_dir / "au_bipyramids_selected_fivefold"
     )
     DEFAULT_FIGURE_DIR = DEFAULT_WORKDIR / "parameter_statistics"
     PARAMETER_COLUMNS = {
@@ -30,21 +34,6 @@ with app.setup(hide_code=True):
         "Volume": "volume_nm3",
         "Poisson score": "max_score",
     }
-
-
-@app.function(hide_code=True)
-def flatten_structured(array: np.ndarray, prefix: str = "") -> dict[str, np.ndarray]:
-    if array.dtype.names is None:
-        if array.dtype.subdtype is not None:
-            flat = array.reshape(len(array), -1)
-            return {f"{prefix}{idx}": flat[:, idx] for idx in range(flat.shape[1])}
-        return {prefix.rstrip("_"): array}
-    columns: dict[str, np.ndarray] = {}
-    for name in array.dtype.names:
-        columns.update(flatten_structured(array[name], f"{prefix}{name}_"))
-    return columns
-
-
 @app.function(hide_code=True)
 def load_completed_fits(workdir: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
     chunks = sorted((workdir / "chunks").glob("chunk_*.parquet"))

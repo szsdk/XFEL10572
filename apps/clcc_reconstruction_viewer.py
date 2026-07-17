@@ -188,11 +188,5 @@ def _(config, frames_in_models, random_frame):
     return
 
 
-@app.cell
-def _():
-    # frames_in_models.write_parquet("/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/selected_hits.parquet")
-    return
-
-
 if __name__ == "__main__":
     app.run()

@@ -174,6 +174,10 @@ uv run marimo run apps/generalized_bipyramid_parameter_statistics.py
 uv run apps/generalized_bipyramid_parameter_statistics.py
 ```
 
+All fitting applications honor `SPB_PIPELINE_CONFIG`; their default fitting
+directory is derived from the configured reconstruction directory rather than
+from an embedded proposal path.
+
 ### Pump-state and delay analysis
 
 After labeling the VDS metadata with `spb-label-pump` and exporting the
