@@ -20,15 +20,18 @@ configuration
   defaults. Reusable modules must receive a `PipelineConfig` or an explicit
   path rather than embed proposal paths.
 - `runs.py` parses `rNNNN` identifiers only.
-- `db` centralizes typed run/sample metadata, lazy per-frame metadata scans,
-  and sparse EMC access. Only the `spb-run-db` importer reads the spreadsheet
-  CSV; runtime code reads its normalized Parquet output with Polars.
+- `db` centralizes three distinct stores: typed run/sample metadata, lazy
+  per-frame metadata scans, and the indexed sparse EMC collections. Only the
+  `spb-run-db` importer reads the spreadsheet CSV; runtime code reads its
+  normalized Parquet output with Polars. Their schemas and update order are
+  documented in [`database.md`](database.md).
 - `vds` creates virtual CXI files and attaches authoritative REDU hit flags and
   scheduled pump-laser state.
 - `preprocessing` builds Parquet metadata, optional event diagnostics, and
   full-resolution/bin4 sparse EMC files.
-- `reconstruction` provides the global EMC index, detector transformations,
-  NeoEMC, and the imported iterative EMC/CLCC workflow.
+- `reconstruction` provides detector transformations, NeoEMC, and the imported
+  iterative EMC/CLCC workflow. The global EMC index and random-access pattern
+  API belong to `db`; `reconstruction.database` is only a compatibility shim.
 - `geometry` is independent of fitting and user interfaces. It owns reusable
   mesh/tetrahedron construction and topology caching.
 - `fitting` adapts geometry to `mc_spi`, prepares MCMC chunks, and decodes

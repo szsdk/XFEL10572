@@ -26,6 +26,8 @@ so adding later processing stages will not require reorganizing VDS code.
 The reviewed package boundaries, implementation conventions, and deferred
 technical debt are recorded in
 [`docs/architecture.md`](docs/architecture.md).
+The three centralized data stores, their schemas, build order, and Python APIs
+are documented in [`docs/database.md`](docs/database.md).
 
 ## Environment
 
@@ -84,6 +86,9 @@ VDS labeling, sample selection, reconstruction, and pump–probe analysis all
 read this table through `spb_pipeline.db` with Polars. The p010572 database has
 447 unique runs and 18 typed columns. Future beamtime configurations may omit
 `run_database_file`; it then defaults to `vds_dir/run_sample_info.parquet`.
+See [`docs/database.md`](docs/database.md) for the normalized schema, safe
+replacement behavior, query examples, and the distinct per-frame and EMC
+indexes managed by the same package.
 
 ### X-ray beam parameters for p010572
 
