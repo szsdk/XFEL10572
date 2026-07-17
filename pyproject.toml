@@ -5,22 +5,54 @@ description = "Reusable SPB experiment data-analysis pipeline"
 readme = "README.md"
 requires-python = "==3.12.*"
 dependencies = [
+    "cupy-cuda12x==14.0.1",
+    "cuda-toolkit[cudart,nvrtc]==12.6.3",
     "emcfile",
     "extra-data>=1.20",
+    "fire>=0.7",
+    "geomft",
     "h5py>=3.11",
     "job-helper",
+    "loguru>=0.7",
     "marimo>=0.23.5",
     "matplotlib>=3.9",
+    "mc-spi",
+    "numba==0.65.1",
+    "llvmlite==0.47.0",
+    "nvidia-cuda-nvrtc-cu12==12.6.85",
+    "nvidia-cuda-runtime-cu12==12.6.77",
+    "neoemc",
     "numpy>=2.0",
     "polars>=1.0",
+    "pyyaml>=6.0",
+    "scikit-learn>=1.5",
+    "scipy>=1.14",
+    "extra-geom>=1.16.0",
+    "trimesh>=4.12.2",
 ]
 
 [project.scripts]
 spb-vds = "spb_pipeline.vds.generate:main"
 spb-vds-validate = "spb_pipeline.vds.validate:main"
 spb-vds-jobs = "spb_pipeline.vds.build_job_manifest:main"
+spb-label-pump = "spb_pipeline.vds.pump_laser:main"
 spb-vds-meta = "spb_pipeline.preprocessing.vds_metadata:main"
 spb-vds-meta-jobs = "spb_pipeline.preprocessing.build_metadata_job_manifest:main"
+spb-save-hits = "spb_pipeline.preprocessing.save_hits:main"
+spb-events = "spb_pipeline.preprocessing.events:main"
+spb-through-hits = "spb_pipeline.preprocessing.through_hits:main"
+spb-through-hits-jobs = "spb_pipeline.preprocessing.build_hits_job_manifest:main"
+spb-refinement-jobs = "spb_pipeline.workflows.refinement:main"
+spb-neoemc-2d = "spb_pipeline.reconstruction.neoemc_2d:main"
+spb-neoemc-2d-jobs = "spb_pipeline.reconstruction.build_job_manifest:main"
+spb-neoemc-2d-plot = "spb_pipeline.reconstruction.visualize_2d:main"
+spb-emc-db = "spb_pipeline.reconstruction.database:main"
+spb-clcc-prepare = "spb_pipeline.reconstruction.clcc_workflow:main"
+spb-clcc-likelihood = "spb_pipeline.reconstruction.clcc_workflow:main_likelihood"
+spb-clcc-next = "spb_pipeline.reconstruction.clcc_workflow:main_next"
+spb-clcc-run = "spb_pipeline.reconstruction.clcc_sequence:main"
+spb-mcmc-prepare = "spb_pipeline.fitting.jobs:main"
+spb-mcmc-combine = "spb_pipeline.fitting.combine:main"
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -35,6 +67,9 @@ cache-dir = ".uv-cache"
 [tool.uv.sources]
 emcfile = { git = "https://github.com/szsdk/emcfile" }
 job-helper = { git = "ssh://git@github.com/szsdk/JobHelper.git" }
+geomft = { git = "ssh://git@github.com/szsdk/GeomFT.git" }
+"mc-spi" = { git = "ssh://git@github.com/szsdk/mc_spi.git" }
+neoemc = { git = "ssh://git@github.com/szsdk/NeoEMC.git", rev = "merging" }
 
 [tool.job_helper.commands]
 tools = "job_helper.cli.tools"
@@ -56,6 +91,19 @@ serialize_log = true
 [tool.job_helper.server]
 ip = "0.0.0.0"
 port = 8001
+
+[dependency-groups]
+notebook = [
+    "ipykernel>=7.3.0",
+    "jupytext>=1.19.4",
+    "nbconvert>=7.17.1",
+]
+dev = [
+    "pytest>=8.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.job_helper.scheduler.config]
 log_dir = "log/slurm"

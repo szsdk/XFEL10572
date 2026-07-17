@@ -34,6 +34,7 @@ def build_manifest(
     config: PipelineConfig,
     max_parallel: int,
     partition: str,
+    force: bool,
 ) -> dict:
     jobs = {}
     names = []
@@ -46,7 +47,7 @@ def build_manifest(
                 "run_number": run,
                 "config_file": str(config_file.resolve()),
                 "source": "proc",
-                "force": False,
+                "force": force,
             },
             "job_preamble": {},
         }
@@ -54,7 +55,11 @@ def build_manifest(
         "command": "job_helper.JobArrayArg",
         "config": {"jobs": names},
         "job_preamble": {
-            "array": f"0-{len(names) - 1}%{max_parallel}",
+            "array": (
+                f"0-{len(names) - 1}%{max_parallel}"
+                if max_parallel > 0
+                else f"0-{len(names) - 1}"
+            ),
             "cpus-per-task": 1,
             "dependency": ["START"],
             "kill-on-invalid-dep": "yes",
@@ -74,6 +79,7 @@ def main() -> None:
     parser.add_argument("--max-parallel", type=int)
     parser.add_argument("--partition")
     parser.add_argument("--runs", type=int, nargs="*")
+    parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     config = load_config(args.config)
     runs = args.runs or eligible_runs(config, "proc")
@@ -83,8 +89,9 @@ def main() -> None:
         runs,
         args.config,
         config,
-        args.max_parallel or config.slurm_max_parallel,
+        config.slurm_max_parallel if args.max_parallel is None else args.max_parallel,
         args.partition or config.slurm_partition,
+        args.force,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     if args.output.exists():

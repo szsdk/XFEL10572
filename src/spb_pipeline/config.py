@@ -16,6 +16,15 @@ class PipelineConfig:
     detector_file: Path
     events_dir: Path
     metadata_dir: Path
+    emc_dir: Path
+    reconstruction_dir: Path
+    reconstruction_detector_file: Path | None = None
+    run_info_file: Path | None = None
+    adu_per_photon: float = 1.0
+    event_modules: tuple[int, ...] = (3, 4, 8, 15)
+    event_litpixel_threshold: float = 2.5
+    event_inner_asics: bool = True
+    save_hits_workers: int = 8
     slurm_partition: str = "upex"
     slurm_max_parallel: int = 20
     slurm_time: str = "01:00:00"
@@ -32,11 +41,37 @@ class PipelineConfig:
             vds_dir=Path(experiment["vds_dir"]),
             detector_file=Path(experiment["detector_file"]),
             events_dir=Path(
-                experiment.get("events_dir", Path(experiment["vds_dir"]).parent / "events")
+                experiment.get(
+                    "events_dir", Path(experiment["vds_dir"]).parent / "events"
+                )
             ),
-            metadata_dir=Path(
-                experiment.get("metadata_dir", experiment["vds_dir"])
+            metadata_dir=Path(experiment.get("metadata_dir", experiment["vds_dir"])),
+            emc_dir=Path(
+                experiment.get("emc_dir", Path(experiment["vds_dir"]).parent / "emc")
             ),
+            reconstruction_dir=Path(
+                experiment.get(
+                    "reconstruction_dir",
+                    Path(experiment["vds_dir"]).parent / "reconstruction",
+                )
+            ),
+            reconstruction_detector_file=(
+                Path(experiment["reconstruction_detector_file"])
+                if experiment.get("reconstruction_detector_file")
+                else None
+            ),
+            run_info_file=(
+                Path(experiment["run_info_file"])
+                if experiment.get("run_info_file")
+                else None
+            ),
+            adu_per_photon=float(experiment.get("adu_per_photon", 1.0)),
+            event_modules=tuple(experiment.get("event_modules", [3, 4, 8, 15])),
+            event_litpixel_threshold=float(
+                experiment.get("event_litpixel_threshold", 2.5)
+            ),
+            event_inner_asics=bool(experiment.get("event_inner_asics", True)),
+            save_hits_workers=int(experiment.get("save_hits_workers", 8)),
             slurm_partition=slurm.get("partition", "upex"),
             slurm_max_parallel=slurm.get("max_parallel", 20),
             slurm_time=slurm.get("time", "01:00:00"),

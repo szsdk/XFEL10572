@@ -1,12 +1,22 @@
 [experiment]
 proposal_dir = "/gpfs/exfel/exp/SPB/202601/p010572"
 vds_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/vds"
-detector_file = "/gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/det_260626.h5"
+detector_file = "/gpfs/exfel/u/scratch/SPB/202601/p010572/geom/det_260626_v3.h5"
 events_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/events"
 metadata_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/vds"
+emc_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/emc"
+reconstruction_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction"
+reconstruction_detector_file = "/gpfs/exfel/u/scratch/SPB/202601/p010572/geom/det_260626_v3_bin4.h5"
+run_info_file = "/gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/XFEL10572/run_info.csv"
+adu_per_photon = 1.0
+event_modules = [3, 4, 8, 15]
+event_litpixel_threshold = 2.5
+event_inner_asics = true
+save_hits_workers = 8
 
 [slurm]
 partition = "upex"
-max_parallel = 20
+# Set to 0 for an unlimited Slurm job array (one job per run).
+max_parallel = 0
 time = "01:00:00"
 memory = "4G"

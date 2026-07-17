@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+
+# Source this file before running or submitting GPU workflows.  Resolve the
+# project from this file so the same repository can move to a future beamtime.
+project_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ "$(hostname -f 2>/dev/null || hostname)" != *mpsd* ]]; then
+    module purge
+    module load maxwell
+    module load cuda/12.3
+fi
+
+venv_activate="${project_dir}/.venv/bin/activate"
+if [[ ! -r "${venv_activate}" ]]; then
+    echo "Cannot find readable virtualenv activation script: ${venv_activate}" >&2
+    return 1
+fi
+
+export UV_CACHE_DIR="${UV_CACHE_DIR:-${project_dir}/.uv-cache}"
+source "${venv_activate}"
