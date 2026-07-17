@@ -22,6 +22,9 @@ jobs/                   generated JobHelper manifests
 
 The empty stage packages establish stable import locations for future modules,
 so adding later processing stages will not require reorganizing VDS code.
+The reviewed package boundaries, implementation conventions, and deferred
+technical debt are recorded in
+[`docs/architecture.md`](docs/architecture.md).
 
 ## Environment
 

@@ -11,8 +11,6 @@ import time
 
 import emcfile
 import h5py
-from mpi4py import MPI
-import neoemc as ne
 import numpy as np
 from scipy.special import logsumexp
 
@@ -48,6 +46,8 @@ def _balance_model_posteriors(distribution, tolerance: float = 0.01) -> np.ndarr
 
 def _save_result(path: Path, models, env, iteration: int, runs: list[int]) -> None:
     import cupy as cp
+    from mpi4py import MPI
+    import neoemc as ne
 
     comm = MPI.COMM_WORLD
     if comm.rank != 0:
@@ -58,7 +58,11 @@ def _save_result(path: Path, models, env, iteration: int, runs: list[int]) -> No
     if not np.isfinite(arrays).all() or not np.isfinite(probabilities).all():
         raise FloatingPointError("Refusing to replace checkpoint with non-finite results")
     assignments = probabilities.argmax(axis=1).astype("i2")
-    temporary = Path(tempfile.mktemp(prefix=path.stem + "_", suffix=".h5", dir=path.parent))
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=path.stem + "_", suffix=".h5", dir=path.parent
+    )
+    os.close(descriptor)
+    temporary = Path(temporary_name)
     try:
         with h5py.File(temporary, "w") as handle:
             handle.create_dataset("models", data=arrays, compression="gzip", compression_opts=1)
@@ -86,6 +90,8 @@ def reconstruct(
     result_label: str | None = None,
 ) -> Path:
     import cupy as cp
+    from mpi4py import MPI
+    import neoemc as ne
     import neoemc.cuda as nc
     import neoemc.cuda.model as nm
 
