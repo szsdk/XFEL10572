@@ -1,0 +1,273 @@
+# Iterative 2D EMC and CLCC reconstruction
+
+This is the reusable p010572 adaptation of the p010482 runtime:
+
+`/gpfs/exfel/u/scratch/SPB/202601/p010482/szsdk/xfel10482/szsdk/runtime/clcc_kcsa_s3_50ms`
+
+The reference is read-only. Its CUDA EMC, likelihood, and common-line code was
+copied into `spb_pipeline.reconstruction.clcc_emc2d`. Proposal paths, frame
+selection, the EMC database, and JobHelper manifests are now generated from
+configuration instead of being hard-coded.
+
+## Purpose of CLCC
+
+CLCC means common-line cross-correlation. It complements EMC:
+
+1. Multi-model 2D EMC reconstructs many candidate diffraction models.
+2. Full-dataset likelihood scoring assigns every selected pattern to its most
+   likely candidate model.
+3. CLCC measures common-line similarity between models and embeds the resulting
+   features in two dimensions with t-SNE.
+4. Each pattern inherits its best model's t-SNE coordinate. The next EMC
+   iteration reconstructs local neighbourhoods from this map.
+
+The imported CLCC settings are:
+
+- models responsible for 90% of best-likelihood assignments form the important
+  comparison set;
+- common-line radius range 20–150 detector pixels;
+- 70 radial and 100 angular samples;
+- CUDA common-line calculation;
+- two-component t-SNE;
+- non-finite CLCC rows are excluded from later neighbourhood sampling.
+
+## Environment and commands
+
+Run from the project root and keep the uv cache outside `$HOME`:
+
+```bash
+cd /gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/XFEL10572
+export UV_CACHE_DIR=/gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/.uv-cache
+uv sync
+```
+
+The reusable commands are:
+
+- `spb-emc-db`: build and validate the EMC frame index;
+- `spb-clcc-prepare`: prepare the initial multi-model EMC jobs;
+- `spb-clcc-likelihood`: prepare likelihood jobs and their dependent CLCC job;
+- `spb-clcc-next`: prepare the next t-SNE-neighbourhood EMC iteration.
+
+## EMC database prerequisite
+
+```bash
+uv run spb-emc-db --config configs/current.toml
+```
+
+This reads hit rows (non-null `emc_id`) from `vds/rNNNN_proc.parquet`, verifies
+contiguous per-run EMC IDs, and checks exact bin1 and bin4 file pattern counts.
+It atomically writes:
+
+`/gpfs/exfel/u/scratch/SPB/202601/p010572/emc/db.parquet`
+
+The database built on 2026-07-15 contains 897,891 patterns. The Python API is
+`spb_pipeline.reconstruction.database.EMCDatabase`; selections can use either
+`frame_id` or `(run, emc_id)`.
+
+## Current dataset and detector
+
+The workflow label is `au_bipyramids_30_100_det_v2`. It selects the exact
+`Au bipyramids 30-100` label from `run_info.csv`: 155,973 hitFlag patterns from
+128 runs. The resolved run list is recorded in `selection.yaml`.
+
+The reconstruction uses bin4 EMC patterns and:
+
+`/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/geometry/det_260626_v2_bin4.h5`
+
+The reference radial selection excludes radii below 15 and above 250 after the
+v2 mask, leaving 54,998 active pixels. The detector-distance/Ewald-radius log
+warning is expected; NeoEMC then uses reciprocal-space coordinates.
+
+## Initial EMC iteration
+
+The initial population can be selected either from a sample name in
+`run_info.csv` or from a reviewed Parquet table containing a unique `hit_id`
+column. Selected hit IDs are validated against `emc/db.parquet` before any
+manifest is written. For example:
+
+```bash
+uv run spb-clcc-prepare \
+  --config configs/current.toml \
+  --selected-hits /path/to/selected_hits.parquet \
+  --label my_selected_reconstruction \
+  --datasets 32 --models-per-job 8 --iterations 80 --seed 733
+```
+
+The command refuses to overwrite an existing iteration-0 workflow.
+
+```bash
+uv run spb-clcc-prepare \
+  --config configs/current.toml \
+  --run-info run_info.csv \
+  --sample 'Au bipyramids 30-100' \
+  --label au_bipyramids_30_100_det_v2 \
+  --datasets 32 --models-per-job 8 --iterations 80 --seed 333
+
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0000/jobs.yaml
+uv run jh project from-config "$manifest" - run
+uv run jh project from-config "$manifest" - run --nodry
+```
+
+This makes 32 balanced disjoint frame chunks and eight models per job: 256
+initial models. Jobs 23614364–23614395 completed successfully. All model arrays
+were finite, IDs 0–255 were unique, and every model passed the reference
+criterion of fewer than 40,980 zero pixels.
+
+## Likelihood and CLCC
+
+Run this after an EMC iteration finishes:
+
+```bash
+uv run spb-clcc-likelihood au_bipyramids_30_100_det_v2 \
+  --config configs/current.toml --iteration 0
+
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0000/loglikeli_jobs.yaml
+uv run jh project from-config "$manifest" - run
+uv run jh project from-config "$manifest" - run --nodry
+```
+
+The manifest contains 32 likelihood jobs and one CLCC job with an `afterok`
+dependency on all scorers. Iteration-0 likelihood jobs 23614471–23614502 and
+CLCC job 23614503 completed successfully.
+
+The resulting `loglikeli/cl.h5` contains:
+
+| Dataset | Iteration-0 shape | Meaning |
+| --- | ---: | --- |
+| `clcc` | `(256, 179)` | Common-line feature vectors |
+| `tsne` | `(256, 2)` | Model embedding |
+| `pattern_tsne` | `(155973, 2)` | Pattern coordinates inherited from models |
+| `hit_id` | `(155973,)` | Stable frame IDs |
+
+All iteration-0 values were finite.
+
+## Later iterations
+
+### Run several generations in one command
+
+`spb-clcc-run` is the preferred coordinator for a multi-generation workflow.
+It submits every reconstruction and likelihood/CLCC manifest through
+JobHelper, waits for Slurm to report successful completion, then creates the
+next data-dependent t-SNE neighbourhoods. State is written atomically to
+`<workflow>/sequence_state.json`, so the same command safely resumes after a
+terminal disconnect or coordinator restart and adopts matching jobs that were
+submitted previously.
+
+Prepare iteration 0 once, then run three generations (`iter0000` through
+`iter0002`) with:
+
+```bash
+uv run spb-clcc-run my_selected_reconstruction \
+  --config configs/current.toml \
+  --generations 3 \
+  --datasets 128 --patterns-per-dataset 15000 \
+  --models-per-job 4 --reconstruction-iterations 80 \
+  --sigma 0.5 --seed 333
+```
+
+The coordinator exits immediately on a failed, cancelled, timed-out, or
+out-of-memory Slurm job. Rerun the same command after correcting/resubmitting
+the failed stage. To inspect the saved stage without waiting or submitting a
+new stage:
+
+```bash
+uv run spb-clcc-run my_selected_reconstruction --generations 3 --status-only
+```
+
+Before likelihood scoring, reconstructed models pass finite-value and
+zero-pixel quality checks. Rejected models are recorded by their original ID;
+accepted models are written to `models_validated/models.parquet`, assigned
+contiguous likelihood IDs, and retain `source_model_id` for provenance.
+
+Iteration 1 was generated using the reference strategy:
+
+```bash
+uv run spb-clcc-next au_bipyramids_30_100_det_v2 \
+  --config configs/current.toml --iteration 1 \
+  --datasets 128 --patterns-per-dataset 15000 \
+  --models-per-job 4 --reconstruction-iterations 80 \
+  --sigma 0.5 --seed 333
+
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0001/jobs.yaml
+uv run jh project from-config "$manifest" - run
+uv run jh project from-config "$manifest" - run --nodry
+```
+
+The generator adds Gaussian t-SNE noise with σ = 0.5, chooses a random centre,
+and selects its 15,000 nearest patterns with a KD-tree. The 128 jobs reconstruct
+four models each, giving 512 candidates. Iteration-1 jobs are
+23614533–23614660.
+
+After iteration 1 completes, repeat the two operations:
+
+```bash
+# Score and cluster iteration 1.
+uv run spb-clcc-likelihood au_bipyramids_30_100_det_v2 --iteration 1
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0001/loglikeli_jobs.yaml
+uv run jh project from-config "$manifest" - run
+uv run jh project from-config "$manifest" - run --nodry
+
+# Only after iter0001/loglikeli/cl.h5 is valid, prepare iteration 2.
+uv run spb-clcc-next au_bipyramids_30_100_det_v2 --iteration 2
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0002/jobs.yaml
+uv run jh project from-config "$manifest" - run
+uv run jh project from-config "$manifest" - run --nodry
+```
+
+Do not prepare iteration `N+1` until iteration `N/loglikeli/cl.h5` is complete
+and validated. Always dry-run regenerated JobHelper manifests before submission.
+
+## Output layout
+
+```text
+reconstruction/clcc_emc2d/<label>/
+├── selection.yaml
+├── frame_id.parquet
+├── chunks/                         full-dataset frame chunks
+├── iter0000/
+│   ├── jobs.yaml
+│   ├── models/*.parquet
+│   ├── loglikeli_jobs.yaml
+│   ├── loglikeli/*.parquet
+│   ├── loglikeli/cl.h5
+│   └── max_loglikeli.parquet
+└── iter0001/
+    ├── patterns/*.parquet          local t-SNE selections
+    ├── jobs.yaml
+    └── models/*.parquet
+```
+
+Slurm stdout is written to `log/slurm/<job-id>.out`.
+
+## Reconstruction viewer
+
+The Marimo app `apps/clcc_reconstruction_viewer.py` is adapted from the 10482
+`recon_viewer.py`. It discovers iterations containing models, `cl.h5`, and
+`max_loglikeli.parquet`, and uses the active configuration for the detector,
+EMC database, and reconstruction directory. It provides model browsing, an
+interactive t-SNE selection, and random raw-frame inspection for the selected
+models.
+
+Launch it as a normal Python script (no Marimo editor required):
+
+```bash
+UV_CACHE_DIR=/gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/.uv-cache \
+  uv run apps/clcc_reconstruction_viewer.py
+```
+
+To modify the notebook interactively instead:
+
+```bash
+uv run marimo edit apps/clcc_reconstruction_viewer.py
+```
+
+## Validation before advancing
+
+1. Confirm all reconstruction/likelihood jobs are `COMPLETED` with exit code
+   `0:0`.
+2. Check the expected unique model IDs and finite model arrays.
+3. Apply the 40,980 zero-pixel rejection criterion.
+4. Confirm every likelihood chunk exists before accepting CLCC output.
+5. Check that `cl.h5` contains `clcc`, `tsne`, `pattern_tsne`, and `hit_id`.
+6. Confirm enough finite `pattern_tsne` rows remain for the requested local
+   sample size.

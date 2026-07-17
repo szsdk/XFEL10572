@@ -1,3 +1,7 @@
+*.npy
+*.h5
+*.emc
+*.ipynb
 .venv/
 .uv-cache/
 __pycache__/
@@ -7,3 +11,6 @@ cmd.log
 *.egg-info/
 uv.lock
 jobs/
+external/
+tmp/
+layout/
