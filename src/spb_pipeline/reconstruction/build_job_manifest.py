@@ -9,16 +9,16 @@ import re
 import emcfile
 import yaml
 
-from spb_pipeline.config import DEFAULT_CONFIG
-from spb_pipeline.runs import runs_for_sample
+from spb_pipeline.config import DEFAULT_CONFIG, load_config
+from spb_pipeline.db import runs_for_sample
 
 DEFAULT_OUTPUT = Path("jobs/neoemc_2d.yaml")
 
 
-def _runs_for_sample(sample: str, run_info: Path, emc_dir: Path) -> list[int]:
+def _runs_for_sample(sample: str, run_database: Path, emc_dir: Path) -> list[int]:
     """Return sample-labelled runs with a readable, non-empty bin4 EMC file."""
     runs = []
-    for run in runs_for_sample(run_info, sample):
+    for run in runs_for_sample(run_database, sample):
         pattern_path = emc_dir / f"r{run:04d}.emc"
         if pattern_path.is_file() and emcfile.PatternsSOneEMC(pattern_path).num_data > 0:
             runs.append(run)
@@ -76,7 +76,7 @@ def main() -> None:
     parser.add_argument("runs", type=int, nargs="*")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--sample", help="Select all non-empty bin4 EMC files for this exact sample label.")
-    parser.add_argument("--run-info", type=Path, default=Path("run_info.csv"))
+    parser.add_argument("--run-database", type=Path)
     parser.add_argument("--result-label", help="Directory name below reconstruction/neoemc_2d.")
     parser.add_argument("--classes", type=int, default=16)
     parser.add_argument("--iterations", type=int, default=5)
@@ -89,10 +89,14 @@ def main() -> None:
         parser.error("Pass explicit runs or --sample, not both.")
     if args.sample:
         config = args.config
+        pipeline_config = load_config(config)
         # The EMC location is configuration-owned; retain the resolved path in
         # the job and only use it here to select inputs reproducibly.
-        from spb_pipeline.config import load_config
-        runs = _runs_for_sample(args.sample, args.run_info, load_config(config).emc_dir / "bin4")
+        runs = _runs_for_sample(
+            args.sample,
+            args.run_database or pipeline_config.run_database_path,
+            pipeline_config.emc_dir / "bin4",
+        )
         result_label = args.result_label or _slug(args.sample)
     elif args.runs:
         config = args.config

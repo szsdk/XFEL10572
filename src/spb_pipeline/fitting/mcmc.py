@@ -12,7 +12,7 @@ import numpy as np
 import polars as pl
 from pydantic import BaseModel, ConfigDict
 
-from spb_pipeline.reconstruction.database import BIN1_PIXELS, BIN4_PIXELS, EMCDatabase
+from spb_pipeline.db import BIN1_PIXELS, BIN4_PIXELS, EMCDatabase
 
 from .models import (  # noqa: F401 - registers serialized models
     FiveFoldBipyramid,

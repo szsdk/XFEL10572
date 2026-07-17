@@ -20,7 +20,7 @@ from scipy.spatial import KDTree
 import yaml
 
 from spb_pipeline.config import DEFAULT_CONFIG, load_config
-from spb_pipeline.runs import runs_for_sample
+from spb_pipeline.db import runs_for_sample
 from spb_pipeline.reconstruction.clcc_emc2d import (
     EMC2DArgs,
     LocalEMCHitIndices,
@@ -54,7 +54,7 @@ def _chunk_sizes(items: int, chunks: int) -> list[int]:
 
 def prepare_initial(
     config_path: Path,
-    run_info: Path | None,
+    run_database: Path | None,
     sample: str | None,
     selected_hits: Path | None,
     label: str | None,
@@ -92,11 +92,12 @@ def prepare_initial(
         runs = frames["run"].unique().sort().to_list()
         selection_source = str(selected_hits.resolve())
     else:
-        if run_info is None or sample is None:
-            raise ValueError("Pass either selected_hits or both run_info and sample")
-        runs = runs_for_sample(run_info, sample)
+        if sample is None:
+            raise ValueError("Pass either selected_hits or sample")
+        run_database = run_database or config.run_database_path
+        runs = runs_for_sample(run_database, sample)
         frames = database.filter(pl.col("run").is_in(runs)).sort("run", "emc_id")
-        selection_source = str(run_info.resolve())
+        selection_source = str(run_database.resolve())
     if frames.is_empty():
         raise ValueError("No EMC patterns found for the requested selection")
 
@@ -334,7 +335,7 @@ def prepare_next_iteration(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
-    parser.add_argument("--run-info", type=Path, default=Path("run_info.csv"))
+    parser.add_argument("--run-database", type=Path)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--sample")
     selection.add_argument("--selected-hits", type=Path)
@@ -346,7 +347,7 @@ def main() -> None:
     args = parser.parse_args()
     prepare_initial(
         args.config,
-        args.run_info,
+        args.run_database,
         args.sample,
         args.selected_hits,
         args.label,

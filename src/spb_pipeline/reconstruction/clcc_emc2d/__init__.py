@@ -74,7 +74,7 @@ class PatternSelection(BaseModel):
         df = self.emc_df()
         if {"run", "emc_id"}.issubset(df.columns):
             return df.select("run", "emc_id").to_numpy().astype(np.uint32)
-        from spb_pipeline.reconstruction import database as db
+        import spb_pipeline.db as db
 
         return (
             db.emc_df.join(df.select("frame_id"), on="frame_id", maintain_order="right")
@@ -98,7 +98,7 @@ class LocalEMCHitIndices(BaseModel):
     patterns: PatternSelection
 
     def data(self, pidx):
-        from spb_pipeline.reconstruction import database as db
+        import spb_pipeline.db as db
 
         emc_db = {1: db.bin1_db, 4: db.bin4_db}[self.bin]
         patterns = emc_db.query(self.patterns.emc_df())

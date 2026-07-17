@@ -188,9 +188,10 @@ pump-on and pump-off pulses with:
 uv run marimo run apps/generalized_bipyramid_pump_probe_statistics.py
 ```
 
-The notebook uses the `pump_laser_on` value joined by `(run, emc_id)` and parses
-`Delay` and `Laser Fluence` from `run_info.csv`. Because the dataset combines
-several fluences, it does not pool all on/off frames into one comparison. It
+The notebook uses the `pump_laser_on` value joined by `(run, emc_id)` and reads
+typed `delay_ps` and `laser_fluence_mj_cm2` values from
+`vds/run_sample_info.parquet`. Because the dataset combines several fluences,
+it does not pool all on/off frames into one comparison. It
 first calculates the on-minus-off median shift within each run, then compares
 those run-level effects by delay and fluence. Blank schemes and delays remain
 unknown and are excluded rather than treated as laser-off.

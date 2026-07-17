@@ -17,7 +17,7 @@ with app.setup(hide_code=True):
     import polars as pl
     import trimesh
 
-    from spb_pipeline.reconstruction.database import (
+    from spb_pipeline.db import (
         BIN1_PIXELS,
         BIN4_PIXELS,
         EMCDatabase,

@@ -209,7 +209,7 @@ def write_one_meta(
     output: Path,
     force: bool,
     events_dir: Path,
-    run_info_file: Path | None = None,
+    run_database_file: Path | None = None,
 ) -> int | None:
     if output.exists() and not force:
         print(f"{output} exists; use --force to overwrite")
@@ -219,7 +219,9 @@ def write_one_meta(
     temporary.unlink(missing_ok=True)
     run = run_number_from_path(cxi_path)
     scheme = (
-        read_run_schemes(run_info_file).get(run) if run_info_file is not None else None
+        read_run_schemes(run_database_file).get(run)
+        if run_database_file is not None
+        else None
     )
     with h5py.File(cxi_path, "r") as cxi:
         df = add_event_litpixels(
@@ -238,7 +240,7 @@ def write_run(config: PipelineConfig, run: int, force: bool = False) -> int | No
         output_for_cxi(cxi, config.metadata_dir),
         force,
         config.events_dir,
-        config.run_info_file,
+        config.run_database_path,
     )
 
 
@@ -262,7 +264,7 @@ def build_meta(
             output_for_cxi(p, config.metadata_dir),
             force,
             config.events_dir,
-            config.run_info_file,
+            config.run_database_path,
         )
         for p in files
     ]

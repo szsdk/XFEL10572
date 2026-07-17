@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import polars as pl
 
-from spb_pipeline.runs import RUN_COLUMN, read_run_rows
+from spb_pipeline.db import load_run_info, scan_frame_metadata
 
 
 PARAMETERS: dict[str, tuple[str, str]] = {
@@ -23,72 +22,26 @@ PARAMETERS: dict[str, tuple[str, str]] = {
 }
 
 
-def _parse_quantity(value: str, unit_pattern: str, field: str) -> float | None:
-    text = value.strip()
-    if not text:
-        return None
-    match = re.fullmatch(
-        rf"([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*{unit_pattern}",
-        text,
-        flags=re.IGNORECASE,
-    )
-    if match is None:
-        raise ValueError(f"Cannot parse {field} value {value!r}")
-    return float(match.group(1))
-
-
 def read_run_conditions(path: Path) -> pl.DataFrame:
-    """Read sample, delay, fluence and scheme from the variable-width run CSV."""
-    records = []
-    for row in read_run_rows(
-        path,
-        ("Sample", "Laser On/Off scheme", "Laser Fluence", "Delay"),
-    ):
-        scheme = " ".join(
-            str(row["Laser On/Off scheme"]).upper().split()
-        )
-        records.append(
-            {
-                "run": int(row[RUN_COLUMN]),
-                "sample": row["Sample"] or None,
-                "pump_laser_scheme_log": scheme or None,
-                "laser_fluence_mj_cm2": _parse_quantity(
-                    str(row["Laser Fluence"]),
-                    r"mJ\s*/\s*cm(?:\^?2|²)",
-                    "Laser Fluence",
-                ),
-                "delay_ps": _parse_quantity(
-                    str(row["Delay"]), r"ps", "Delay"
-                ),
-            }
-        )
-    result = pl.DataFrame(records).with_columns(
-        pl.col("run").cast(pl.Int16),
-        pl.col("laser_fluence_mj_cm2").cast(pl.Float64),
-        pl.col("delay_ps").cast(pl.Float64),
+    """Select pump conditions from the typed run metadata database."""
+    return load_run_info(path).select(
+        "run",
+        "sample",
+        pl.col("pump_laser_scheme").alias("pump_laser_scheme_log"),
+        "laser_fluence_mj_cm2",
+        "delay_ps",
     )
-    return result
 
 
 def load_hit_laser_metadata(metadata_dir: Path, runs: list[int]) -> pl.DataFrame:
     """Load only hit rows and laser columns needed by fitted EMC frames."""
-    tables = []
-    for run in sorted(set(runs)):
-        path = metadata_dir / f"r{run:04d}_proc.parquet"
-        if not path.is_file():
-            raise FileNotFoundError(path)
-        schema = pl.read_parquet_schema(path)
-        required = {"run", "emc_id", "frame_id", "pump_laser_on", "pump_laser_scheme"}
-        missing = required - set(schema)
-        if missing:
-            raise KeyError(f"{path} lacks columns {sorted(missing)}")
-        tables.append(
-            pl.scan_parquet(path)
-            .filter(pl.col("emc_id").is_not_null())
-            .select(required)
-            .collect()
-        )
-    metadata = pl.concat(tables, how="vertical").with_columns(
+    required = {"run", "emc_id", "frame_id", "pump_laser_on", "pump_laser_scheme"}
+    metadata = (
+        scan_frame_metadata(metadata_dir, runs)
+        .filter(pl.col("emc_id").is_not_null())
+        .select(required)
+        .collect()
+    ).with_columns(
         pl.col("run").cast(pl.Int16), pl.col("emc_id").cast(pl.Int64)
     )
     if metadata.select(pl.struct("run", "emc_id").n_unique()).item() != metadata.height:
@@ -97,12 +50,12 @@ def load_hit_laser_metadata(metadata_dir: Path, runs: list[int]) -> pl.DataFrame
 
 
 def enrich_fits(
-    fits: pl.DataFrame, metadata_dir: Path, run_info_file: Path
+    fits: pl.DataFrame, metadata_dir: Path, run_database_file: Path
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Attach authoritative pulse states and run conditions, with a join audit."""
     runs = fits["run"].unique().sort().to_list()
     laser = load_hit_laser_metadata(metadata_dir, runs)
-    conditions = read_run_conditions(run_info_file)
+    conditions = read_run_conditions(run_database_file)
     enriched = fits.join(
         laser, on=("run", "emc_id"), how="left", suffix="_vds"
     ).join(conditions, on="run", how="left")

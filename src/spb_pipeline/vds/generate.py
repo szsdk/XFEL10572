@@ -79,15 +79,14 @@ def generate(config: PipelineConfig, run: int, source: str, force: bool) -> Path
             add_litpixels(temporary)
             hits = add_hit_flags(temporary, config.proposal_dir, run)
             print(f"Aligned {hits} REDU hits for run {run}")
-            if config.run_info_file is not None:
-                scheme = read_run_schemes(config.run_info_file).get(run)
-                if scheme is None:
-                    raise KeyError(f"Run {run} is absent from {config.run_info_file}")
-                pump_frames = add_pump_laser_state(temporary, scheme)
-                print(
-                    f"Labeled {pump_frames} scheduled pump-on frames "
-                    f"using {scheme.name or 'UNKNOWN'}"
-                )
+            scheme = read_run_schemes(config.run_database_path).get(run)
+            if scheme is None:
+                raise KeyError(f"Run {run} is absent from {config.run_database_path}")
+            pump_frames = add_pump_laser_state(temporary, scheme)
+            print(
+                f"Labeled {pump_frames} scheduled pump-on frames "
+                f"using {scheme.name or 'UNKNOWN'}"
+            )
         os.replace(temporary, output)
     finally:
         temporary.unlink(missing_ok=True)

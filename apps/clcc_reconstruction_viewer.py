@@ -19,7 +19,7 @@ with app.setup:
     import polars as pl
 
     from spb_pipeline.config import load_config
-    from spb_pipeline.reconstruction.database import open_databases
+    from spb_pipeline.db import open_databases
 
     CONFIG_PATH = Path(__file__).parents[1] / "configs" / "current.toml"
     WORKFLOW_LABEL = "au_bipyramids_selected_det_v2"

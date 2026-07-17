@@ -9,6 +9,7 @@ the first implemented stage, not the boundary of the project.
 ```text
 src/spb_pipeline/
 ├── config.py          experiment-independent configuration loader
+├── db/                typed run/sample, frame, and sparse EMC data access
 ├── vds/               CXI/VDS generation, validation, and Slurm jobs
 ├── preprocessing/     calibration, masking, filtering, hit selection
 ├── visualization/     reusable plotting and viewer support
@@ -50,6 +51,8 @@ detector_file = "/path/to/detector.h5"
 events_dir = "/path/to/optional/events"
 metadata_dir = "/path/to/vds-metadata"
 emc_dir = "/path/to/emc"
+run_info_file = "/path/to/exported/run_info.csv"
+run_database_file = "/path/to/vds/run_sample_info.parquet"
 adu_per_photon = 1.0
 event_modules = [3, 4, 8, 15]
 event_litpixel_threshold = 2.5
@@ -65,6 +68,22 @@ memory = "4G"
 Commands default to `configs/current.toml`; pass `--config` to select another
 experiment. For a future beamtime, create a new configuration file instead of
 editing package code.
+
+### Run/sample database
+
+The spreadsheet CSV is an import source, not a runtime API. Build the typed,
+normalized Parquet database once after updating the run log:
+
+```bash
+uv run spb-run-db --config configs/p010572.toml
+```
+
+This writes `vds/run_sample_info.parquet` atomically. A second identical run is
+an idempotent no-op; use `--force` only when the source has genuinely changed.
+VDS labeling, sample selection, reconstruction, and pump–probe analysis all
+read this table through `spb_pipeline.db` with Polars. The p010572 database has
+447 unique runs and 18 typed columns. Future beamtime configurations may omit
+`run_database_file`; it then defaults to `vds_dir/run_sample_info.parquet`.
 
 ### X-ray beam parameters for p010572
 
@@ -123,9 +142,9 @@ each full-resolution and bin4 EMC file.
 
 ### Pump-laser pulse assignment
 
-The run-level `Laser On/Off scheme` is expanded into a pulse-level repeating
-pattern. AGIPD X-ray pulse IDs advance by four, and the first element of every
-scheme corresponds to pulse ID zero:
+The run-level `pump_laser_scheme` in `run_sample_info.parquet` is expanded into
+a pulse-level repeating pattern. AGIPD X-ray pulse IDs advance by four, and
+the first element of every scheme corresponds to pulse ID zero:
 
 ```python
 pulse_ordinal = pulse_id // 4

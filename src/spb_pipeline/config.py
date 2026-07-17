@@ -20,6 +20,7 @@ class PipelineConfig:
     reconstruction_dir: Path
     reconstruction_detector_file: Path | None = None
     run_info_file: Path | None = None
+    run_database_file: Path | None = None
     adu_per_photon: float = 1.0
     event_modules: tuple[int, ...] = (3, 4, 8, 15)
     event_litpixel_threshold: float = 2.5
@@ -34,6 +35,11 @@ class PipelineConfig:
     def fitting_dir(self) -> Path:
         """Directory for fitting products alongside reconstruction outputs."""
         return self.reconstruction_dir.parent / "fitting"
+
+    @property
+    def run_database_path(self) -> Path:
+        """Typed run/sample metadata table used by runtime code."""
+        return self.run_database_file or self.vds_dir / "run_sample_info.parquet"
 
     @classmethod
     def from_toml(cls, path: Path) -> "PipelineConfig":
@@ -68,6 +74,11 @@ class PipelineConfig:
             run_info_file=(
                 Path(experiment["run_info_file"])
                 if experiment.get("run_info_file")
+                else None
+            ),
+            run_database_file=(
+                Path(experiment["run_database_file"])
+                if experiment.get("run_database_file")
                 else None
             ),
             adu_per_photon=float(experiment.get("adu_per_photon", 1.0)),

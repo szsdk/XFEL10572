@@ -1,39 +1,33 @@
 from pathlib import Path
 
 import polars as pl
-import pytest
-
 from spb_pipeline.analysis.pump_probe import (
     read_run_conditions,
     summarize_condition_effects,
     summarize_run_states,
     within_run_effects,
 )
+from spb_pipeline.db import RUN_INFO_SCHEMA
 
 
-def test_run_conditions_parse_beamtime_units(tmp_path: Path):
-    path = tmp_path / "runs.csv"
-    path.write_text(
-        "title,,,,\n"
-        "Run No.,Sample,Laser On/Off scheme,Laser Fluence,Delay\n"
-        "1,particle,ON/OFF,5mJ/cm2,7.5 ps\n"
-        "2,control,,,\n",
-        encoding="utf-8",
+def _write_run_database(path: Path) -> None:
+    columns = {name: [None, None] for name in RUN_INFO_SCHEMA}
+    columns.update(
+        run=[1, 2],
+        sample=["particle", "control"],
+        pump_laser_scheme=["ON/OFF", None],
+        laser_fluence_mj_cm2=[5.0, None],
+        delay_ps=[7.5, None],
     )
+    pl.DataFrame(columns, schema=RUN_INFO_SCHEMA).write_parquet(path)
+
+
+def test_run_conditions_come_from_typed_database(tmp_path: Path):
+    path = tmp_path / "runs.parquet"
+    _write_run_database(path)
     result = read_run_conditions(path)
     assert result["delay_ps"].to_list() == [7.5, None]
     assert result["laser_fluence_mj_cm2"].to_list() == [5.0, None]
-
-
-def test_run_conditions_reject_unknown_units(tmp_path: Path):
-    path = tmp_path / "runs.csv"
-    path.write_text(
-        "Run No.,Sample,Laser On/Off scheme,Laser Fluence,Delay\n"
-        "1,particle,ON/OFF,5mJ/cm2,2 ns\n",
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError, match="Delay"):
-        read_run_conditions(path)
 
 
 def test_effect_is_paired_within_run():

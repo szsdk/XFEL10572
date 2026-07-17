@@ -18,7 +18,8 @@ import numpy as np
 import polars as pl
 
 from spb_pipeline.config import DEFAULT_CONFIG, PipelineConfig, load_config
-from spb_pipeline.runs import RUN_COLUMN, read_run_rows, run_number_from_path
+from spb_pipeline.db import load_run_info
+from spb_pipeline.runs import run_number_from_path
 
 PUMP_LASER_ON_PATH = "entry_1/instrument_1/pump_laser_on"
 PULSE_ID_PATH = "entry_1/pulseId"
@@ -55,10 +56,12 @@ def normalize_scheme(value: str | None) -> LaserScheme:
 
 
 def read_run_schemes(path: Path) -> dict[int, LaserScheme]:
-    """Read the malformed-width beamtime CSV using its named header row."""
+    """Load normalized schemes from the typed run metadata database."""
     return {
-        int(row[RUN_COLUMN]): normalize_scheme(str(row["Laser On/Off scheme"]))
-        for row in read_run_rows(path, ("Laser On/Off scheme",))
+        run: normalize_scheme(scheme)
+        for run, scheme in load_run_info(path)
+        .select("run", "pump_laser_scheme")
+        .iter_rows()
     }
 
 
@@ -162,9 +165,7 @@ def label_existing(
     replace: bool = False,
 ) -> pl.DataFrame:
     """Label all selected existing CXI and Parquet products and return an audit."""
-    if config.run_info_file is None:
-        raise ValueError("experiment.run_info_file is required")
-    schemes = read_run_schemes(config.run_info_file)
+    schemes = read_run_schemes(config.run_database_path)
     cxi_paths = sorted((config.vds_dir / "proc").glob("r????_proc.cxi"))
     parquet_paths = sorted(config.metadata_dir.glob("r????_proc.parquet"))
     products: dict[int, dict[str, Path]] = {}

@@ -61,14 +61,16 @@ It atomically writes:
 `/gpfs/exfel/u/scratch/SPB/202601/p010572/emc/db.parquet`
 
 The database built on 2026-07-15 contains 897,891 patterns. The Python API is
-`spb_pipeline.reconstruction.database.EMCDatabase`; selections can use either
-`frame_id` or `(run, emc_id)`.
+`spb_pipeline.db.EMCDatabase`; selections can use either `frame_id` or
+`(run, emc_id)`. The old `spb_pipeline.reconstruction.database` import remains
+as a compatibility shim for saved JobHelper payloads.
 
 ## Current dataset and detector
 
 The workflow label is `au_bipyramids_30_100_det_v2`. It selects the exact
-`Au bipyramids 30-100` label from `run_info.csv`: 155,973 hitFlag patterns from
-128 runs. The resolved run list is recorded in `selection.yaml`.
+`Au bipyramids 30-100` label from `vds/run_sample_info.parquet`: 155,973
+hitFlag patterns from 128 runs. The resolved run list is recorded in
+`selection.yaml`.
 
 The reconstruction uses bin4 EMC patterns and:
 
@@ -80,8 +82,8 @@ warning is expected; NeoEMC then uses reciprocal-space coordinates.
 
 ## Initial EMC iteration
 
-The initial population can be selected either from a sample name in
-`run_info.csv` or from a reviewed Parquet table containing a unique `hit_id`
+The initial population can be selected either from a sample name in the typed
+run database or from a reviewed Parquet table containing a unique `hit_id`
 column. Selected hit IDs are validated against `emc/db.parquet` before any
 manifest is written. For example:
 
@@ -98,7 +100,7 @@ The command refuses to overwrite an existing iteration-0 workflow.
 ```bash
 uv run spb-clcc-prepare \
   --config configs/current.toml \
-  --run-info run_info.csv \
+  --run-database /gpfs/exfel/u/scratch/SPB/202601/p010572/vds/run_sample_info.parquet \
   --sample 'Au bipyramids 30-100' \
   --label au_bipyramids_30_100_det_v2 \
   --datasets 32 --models-per-job 8 --iterations 80 --seed 333

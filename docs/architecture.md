@@ -19,8 +19,10 @@ configuration
 - `config.py` owns experiment paths, detector selection, and scheduler
   defaults. Reusable modules must receive a `PipelineConfig` or an explicit
   path rather than embed proposal paths.
-- `runs.py` is the canonical parser for `rNNNN` identifiers and variable-width
-  spreadsheet run logs.
+- `runs.py` parses `rNNNN` identifiers only.
+- `db` centralizes typed run/sample metadata, lazy per-frame metadata scans,
+  and sparse EMC access. Only the `spb-run-db` importer reads the spreadsheet
+  CSV; runtime code reads its normalized Parquet output with Polars.
 - `vds` creates virtual CXI files and attaches authoritative REDU hit flags and
   scheduled pump-laser state.
 - `preprocessing` builds Parquet metadata, optional event diagnostics, and
@@ -41,8 +43,9 @@ configuration
 - Use `uv` and keep `UV_CACHE_DIR` in proposal scratch space.
 - Read proposal-specific paths through `PipelineConfig`. Applications honor
   `SPB_PIPELINE_CONFIG`, defaulting to `configs/current.toml`.
-- Use `run_number_from_path`, `read_run_rows`, and `runs_for_sample` for run
-  metadata; do not add another CSV or filename parser.
+- Use `run_number_from_path` for run filenames and `spb_pipeline.db` for all
+  run/sample, per-frame, and sparse EMC data access. Do not add another CSV
+  parser or directly scan run metadata in feature modules.
 - Use `job_array` and `write_manifest` for standard JobHelper CPU arrays.
   Manifest writes are atomic and retain a `.previous` copy when content
   changes.

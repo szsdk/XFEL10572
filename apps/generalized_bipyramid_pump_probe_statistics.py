@@ -31,7 +31,7 @@ with app.setup(hide_code=True):
         PIPELINE_CONFIG.fitting_dir / "au_bipyramids_selected_generalized_s4"
     )
     DEFAULT_METADATA_DIR = PIPELINE_CONFIG.metadata_dir
-    DEFAULT_RUN_INFO = PIPELINE_CONFIG.run_info_file or Path("run_info.csv")
+    DEFAULT_RUN_DATABASE = PIPELINE_CONFIG.run_database_path
     DEFAULT_OUTPUT_DIR = DEFAULT_WORKDIR / "pump_probe_statistics"
     CORE_PARAMETERS = (
         "length_nm",
@@ -172,8 +172,8 @@ def _():
     # Generalized bipyramid MCMC: pump-state and delay analysis
 
     This analysis joins each selected MCMC fit to the authoritative pulse-level
-    `pump_laser_on` label in its VDS metadata and to `Delay` and `Laser Fluence`
-    from `run_info.csv`.
+    `pump_laser_on` label in its VDS metadata and to typed delay and fluence
+    columns from the centralized run/sample Parquet database.
 
     The primary comparison is **within each run**: the median fitted parameter
     on scheduled pump-on pulses minus the median on pump-off pulses. This keeps
@@ -194,10 +194,10 @@ def _():
 
     def cli(
         workdir=str(DEFAULT_WORKDIR), metadata_dir=str(DEFAULT_METADATA_DIR),
-        run_info=str(DEFAULT_RUN_INFO), output_dir=None,
+        run_database=str(DEFAULT_RUN_DATABASE), output_dir=None,
     ):
         return dict(
-            workdir=workdir, metadata_dir=metadata_dir, run_info=run_info,
+            workdir=workdir, metadata_dir=metadata_dir, run_database=run_database,
             output_dir=output_dir or str(Path(workdir) / "pump_probe_statistics"),
         )
 
@@ -209,21 +209,23 @@ def _():
 def _(app_mode):
     workdir_ui = mo.ui.text(value=str(DEFAULT_WORKDIR), label="MCMC work directory", full_width=True)
     metadata_ui = mo.ui.text(value=str(DEFAULT_METADATA_DIR), label="VDS metadata directory", full_width=True)
-    run_info_ui = mo.ui.text(value=str(DEFAULT_RUN_INFO), label="run_info.csv", full_width=True)
+    run_database_ui = mo.ui.text(
+        value=str(DEFAULT_RUN_DATABASE), label="run sample database", full_width=True
+    )
     load_ui = mo.ui.run_button(label="Load pump–probe analysis")
-    mo.vstack((workdir_ui, metadata_ui, run_info_ui, load_ui)) if app_mode != "script" else None
-    return load_ui, metadata_ui, run_info_ui, workdir_ui
+    mo.vstack((workdir_ui, metadata_ui, run_database_ui, load_ui)) if app_mode != "script" else None
+    return load_ui, metadata_ui, run_database_ui, workdir_ui
 
 
 @app.cell
-def _(app_mode, cli_config, load_ui, metadata_ui, run_info_ui, workdir_ui):
+def _(app_mode, cli_config, load_ui, metadata_ui, run_database_ui, workdir_ui):
     if app_mode == "script":
         config = cli_config
     else:
         mo.stop(not load_ui.value, mo.md("Choose paths, then click **Load pump–probe analysis**."))
         config = dict(
             workdir=workdir_ui.value, metadata_dir=metadata_ui.value,
-            run_info=run_info_ui.value, output_dir=str(DEFAULT_OUTPUT_DIR),
+            run_database=run_database_ui.value, output_dir=str(DEFAULT_OUTPUT_DIR),
         )
     return (config,)
 
@@ -240,7 +242,9 @@ def _(config):
     selected_fits = pl.read_parquet(selected_path)
     chunk_audit = pl.read_csv(chunk_audit_path)
     enriched, join_audit = enrich_fits(
-        selected_fits, Path(config["metadata_dir"]), Path(config["run_info"])
+        selected_fits,
+        Path(config["metadata_dir"]),
+        Path(config["run_database"]),
     )
     run_states = summarize_run_states(enriched)
     run_effects = within_run_effects(run_states)

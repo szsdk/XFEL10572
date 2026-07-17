@@ -8,6 +8,7 @@ emc_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/emc"
 reconstruction_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction"
 reconstruction_detector_file = "/gpfs/exfel/u/scratch/SPB/202601/p010572/geom/det_260626_v3_bin4.h5"
 run_info_file = "/gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/XFEL10572/run_info.csv"
+run_database_file = "/gpfs/exfel/u/scratch/SPB/202601/p010572/vds/run_sample_info.parquet"
 adu_per_photon = 1.0
 event_modules = [3, 4, 8, 15]
 event_litpixel_threshold = 2.5
