@@ -174,6 +174,32 @@ uv run marimo run apps/generalized_bipyramid_parameter_statistics.py
 uv run apps/generalized_bipyramid_parameter_statistics.py
 ```
 
+### Pump-state and delay analysis
+
+After labeling the VDS metadata with `spb-label-pump` and exporting the
+generalized-model parameter statistics, compare fitted parameters on scheduled
+pump-on and pump-off pulses with:
+
+```bash
+uv run marimo run apps/generalized_bipyramid_pump_probe_statistics.py
+```
+
+The notebook uses the `pump_laser_on` value joined by `(run, emc_id)` and parses
+`Delay` and `Laser Fluence` from `run_info.csv`. Because the dataset combines
+several fluences, it does not pool all on/off frames into one comparison. It
+first calculates the on-minus-off median shift within each run, then compares
+those run-level effects by delay and fluence. Blank schemes and delays remain
+unknown and are excluded rather than treated as laser-off.
+
+Generate the figures and analysis tables without launching the editor:
+
+```bash
+uv run apps/generalized_bipyramid_pump_probe_statistics.py
+```
+
+Outputs are written beneath the fitting work directory in
+`pump_probe_statistics/`.
+
 The notebook reads the wavelength, Ewald radius, topology, and expected MCMC
 sample count from `selection.yaml`. It supports readable in-progress
 checkpoints and reports their completion percentage from `score_moment0`, so a

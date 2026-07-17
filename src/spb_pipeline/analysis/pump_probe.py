@@ -130,6 +130,9 @@ def enrich_fits(
         laser, on=("run", "emc_id"), how="left", suffix="_vds"
     ).join(conditions, on="run", how="left")
     if "frame_id_vds" in enriched.columns:
+        enriched = enriched.with_columns(
+            vds_metadata_matched=pl.col("frame_id_vds").is_not_null()
+        )
         mismatched = enriched.filter(
             pl.col("frame_id_vds").is_not_null()
             & (pl.col("frame_id") != pl.col("frame_id_vds"))
@@ -137,6 +140,8 @@ def enrich_fits(
         if mismatched:
             raise ValueError(f"{mismatched} fitted frame IDs disagree with VDS metadata")
         enriched = enriched.drop("frame_id_vds")
+    else:
+        enriched = enriched.with_columns(vds_metadata_matched=pl.lit(False))
     scheme_mismatch = enriched.filter(
         pl.col("pump_laser_scheme").is_not_null()
         & pl.col("pump_laser_scheme_log").is_not_null()
@@ -157,7 +162,7 @@ def enrich_fits(
             ],
             "frames": [
                 enriched.height,
-                enriched.filter(pl.col("pump_laser_scheme").is_not_null()).height,
+                enriched.filter(pl.col("vds_metadata_matched")).height,
                 enriched.filter(pl.col("pump_laser_on").is_not_null()).height,
                 enriched.filter(pl.col("delay_ps").is_not_null()).height,
                 enriched.filter(
@@ -197,9 +202,9 @@ def summarize_run_states(data: pl.DataFrame) -> pl.DataFrame:
             valid.group_by(id_columns)
             .agg(
                 frames=pl.len(),
-                median=pl.col(parameter).median(),
-                q25=pl.col(parameter).quantile(0.25),
-                q75=pl.col(parameter).quantile(0.75),
+                median=pl.col(parameter).median().cast(pl.Float64),
+                q25=pl.col(parameter).quantile(0.25).cast(pl.Float64),
+                q75=pl.col(parameter).quantile(0.75).cast(pl.Float64),
             )
             .with_columns(
                 parameter=pl.lit(parameter),
@@ -257,10 +262,15 @@ def summarize_condition_effects(effects: pl.DataFrame) -> pl.DataFrame:
         )
         .agg(
             runs=pl.len(),
+            positive_runs=(pl.col("delta_on_minus_off") > 0).sum(),
+            negative_runs=(pl.col("delta_on_minus_off") < 0).sum(),
             median_delta=pl.col("delta_on_minus_off").median(),
             q25_delta=pl.col("delta_on_minus_off").quantile(0.25),
             q75_delta=pl.col("delta_on_minus_off").quantile(0.75),
             mean_delta=pl.col("delta_on_minus_off").mean(),
+        )
+        .with_columns(
+            sign_consistent=(pl.max_horizontal("positive_runs", "negative_runs") == pl.col("runs"))
         )
         .sort("parameter", "laser_fluence_mj_cm2", "delay_ps")
     )

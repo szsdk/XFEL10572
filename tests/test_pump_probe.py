@@ -67,3 +67,5 @@ def test_effect_is_paired_within_run():
     summary = summarize_condition_effects(effects)
     assert summary["runs"].item() == 2
     assert summary["median_delta"].item() == 2.0
+    assert summary["positive_runs"].item() == 2
+    assert summary["sign_consistent"].item()
