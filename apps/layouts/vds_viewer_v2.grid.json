@@ -1,0 +1,107 @@
+{
+  "type": "grid",
+  "data": {
+    "columns": 24,
+    "rowHeight": 20,
+    "maxWidth": 1500,
+    "bordered": true,
+    "cells": [
+      {
+        "position": null
+      },
+      {
+        "position": null
+      },
+      {
+        "position": null
+      },
+      {
+        "position": [
+          0,
+          0,
+          15,
+          6
+        ]
+      },
+      {
+        "position": [
+          0,
+          6,
+          6,
+          10
+        ]
+      },
+      {
+        "position": null
+      },
+      {
+        "position": null
+      },
+      {
+        "position": [
+          7,
+          72,
+          12,
+          24
+        ]
+      },
+      {
+        "position": null
+      },
+      {
+        "position": null
+      },
+      {
+        "position": null
+      },
+      {
+        "position": [
+          0,
+          47,
+          6,
+          17
+        ]
+      },
+      {
+        "position": [
+          0,
+          16,
+          6,
+          12
+        ]
+      },
+      {
+        "position": null
+      },
+      {
+        "position": null
+      },
+      {
+        "position": null
+      },
+      {
+        "position": null
+      },
+      {
+        "position": [
+          1,
+          64,
+          21,
+          8
+        ]
+      },
+      {
+        "position": [
+          6,
+          9,
+          17,
+          55
+        ],
+        "scrollable": true
+      },
+      {
+        "position": null
+      }
+    ]
+  }
+}

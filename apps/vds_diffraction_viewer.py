@@ -1,7 +1,10 @@
 import marimo
 
-__generated_with = "0.23.5"
-app = marimo.App(width="medium")
+__generated_with = "0.23.14"
+app = marimo.App(
+    width="medium",
+    layout_file="layouts/vds_diffraction_viewer_v2.grid.json",
+)
 
 with app.setup:
     import marimo as mo
@@ -141,7 +144,9 @@ def _():
 @app.cell
 def _():
     # Configuration
-    pipeline_config = load_config(os.environ.get("SPB_PIPELINE_CONFIG", "configs/current.toml"))
+    pipeline_config = load_config(
+        os.environ.get("SPB_PIPELINE_CONFIG", "configs/current.toml")
+    )
     CXI_DIR = str(pipeline_config.vds_dir / "proc")
     DETECTOR_PATH = str(pipeline_config.detector_file)
     return CXI_DIR, DETECTOR_PATH
@@ -215,7 +220,8 @@ def _(num_patterns, patterns):
 def _(inner_litpixel_sums, litpixel_min_slider):
     if len(inner_litpixel_sums) > 0:
         fig_litpixels, ax_litpixels = plt.subplots(figsize=(7, 4))
-        ax_litpixels.hist(inner_litpixel_sums, bins=np.linspace(10000, 100000))
+        ax_litpixels.hist(inner_litpixel_sums, bins=np.linspace(10, 10000, 200))
+        ax_litpixels.set_yscale('log')
         if litpixel_min_slider is not None:
             ax_litpixels.axvline(
                 litpixel_min_slider.value,
@@ -265,7 +271,7 @@ def _(inner_litpixel_sums, litpixel_min_slider):
 
 @app.cell
 def _(selected_file):
-    run = int(selected_file[1:5])
+    run = int(selected_file[1:5]) if selected_file else None
     return
 
 
