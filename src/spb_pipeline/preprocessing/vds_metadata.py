@@ -9,13 +9,13 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-import re
 
 import h5py
 import numpy as np
 import polars as pl
 
 from spb_pipeline.config import DEFAULT_CONFIG, PipelineConfig, load_config
+from spb_pipeline.runs import run_number_from_path
 from spb_pipeline.vds.hit_flags import IS_HIT_PATH
 from spb_pipeline.vds.pump_laser import (
     PUMP_LASER_ON_PATH,
@@ -60,13 +60,6 @@ BASE_COLUMNS = (
     "pump_laser_on",
     "pump_laser_scheme",
 )
-
-
-def parse_run(path: Path) -> int:
-    match = re.search(r"r(\d{4})", path.name)
-    if match is None:
-        raise ValueError(f"Could not parse run number from {path}")
-    return int(match.group(1))
 
 
 def find_cxi_files(vds_dir: Path) -> list[Path]:
@@ -224,7 +217,7 @@ def write_one_meta(
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_suffix(output.suffix + ".tmp")
     temporary.unlink(missing_ok=True)
-    run = parse_run(cxi_path)
+    run = run_number_from_path(cxi_path)
     scheme = (
         read_run_schemes(run_info_file).get(run) if run_info_file is not None else None
     )
@@ -260,7 +253,7 @@ def build_meta(
         raise ValueError("num_proc must be >= 1")
     files = find_cxi_files(config.vds_dir)
     if runs is not None:
-        files = [path for path in files if parse_run(path) in runs]
+        files = [path for path in files if run_number_from_path(path) in runs]
     if not files:
         raise FileNotFoundError(f"No selected CXI files under {config.vds_dir}")
     tasks = [

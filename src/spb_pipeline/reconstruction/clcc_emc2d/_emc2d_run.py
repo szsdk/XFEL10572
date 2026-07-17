@@ -7,7 +7,6 @@ import emcfile as ef
 import neoemc as ne
 import neoemc.cuda as nc
 import neoemc.cuda.model as nm
-import neoemc.simulation as sim
 import numpy as np
 import polars as pl
 from mpi4py import MPI

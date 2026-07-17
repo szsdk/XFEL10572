@@ -7,7 +7,6 @@ from loguru import logger
 from neoemc.analysis import common_line_CC
 
 # from rich.logging import RichHandler
-from polars.io import parquet
 from sklearn.manifold import TSNE
 
 

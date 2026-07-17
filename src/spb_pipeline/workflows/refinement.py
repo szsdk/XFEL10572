@@ -5,18 +5,12 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import yaml
-
 from spb_pipeline.config import DEFAULT_CONFIG, PipelineConfig, load_config
+from spb_pipeline.job_manifests import job_array, write_manifest
 from spb_pipeline.vds.build_job_manifest import eligible_runs
 from spb_pipeline.vds.hit_flags import redu_files
 
 DEFAULT_OUTPUT = Path("jobs/refinement_pipeline.yaml")
-
-
-def _array_spec(task_count: int, max_parallel: int) -> str:
-    base = f"0-{task_count - 1}"
-    return f"{base}%{max_parallel}" if max_parallel > 0 else base
 
 
 def refinement_runs(config: PipelineConfig) -> list[int]:
@@ -53,20 +47,7 @@ def _array(
     dependency: str,
     cpus: int,
 ) -> dict:
-    return {
-        "command": "job_helper.JobArrayArg",
-        "config": {"jobs": jobs},
-        "job_preamble": {
-            "array": _array_spec(len(jobs), config.slurm_max_parallel),
-            "cpus-per-task": cpus,
-            "dependency": [dependency],
-            "kill-on-invalid-dep": "yes",
-            "mem": config.slurm_memory,
-            "ntasks": 1,
-            "partition": config.slurm_partition,
-            "time": config.slurm_time,
-        },
-    }
+    return job_array(jobs, config, cpus=cpus, dependency=dependency)
 
 
 def build_manifest(
@@ -127,20 +108,6 @@ def build_manifest(
             config.save_hits_workers,
         )
     return {"jobs": jobs}
-
-
-def write_manifest(path: Path, manifest: dict) -> None:
-    """Write a reproducible manifest, retaining the previous version if changed."""
-    rendered = yaml.safe_dump(manifest, sort_keys=False)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        current = path.read_text()
-        if current == rendered:
-            print(f"Unchanged: {path}")
-            return
-        path.with_suffix(path.suffix + ".previous").write_text(current)
-    path.write_text(rendered)
-    print(f"Wrote {path}")
 
 
 def main() -> None:

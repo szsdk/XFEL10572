@@ -9,9 +9,7 @@ ON, OFF, OFF, ON.  An absent scheme is unknown, rather than laser-off.
 from __future__ import annotations
 
 import argparse
-import csv
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,6 +18,7 @@ import numpy as np
 import polars as pl
 
 from spb_pipeline.config import DEFAULT_CONFIG, PipelineConfig, load_config
+from spb_pipeline.runs import RUN_COLUMN, read_run_rows, run_number_from_path
 
 PUMP_LASER_ON_PATH = "entry_1/instrument_1/pump_laser_on"
 PULSE_ID_PATH = "entry_1/pulseId"
@@ -57,29 +56,10 @@ def normalize_scheme(value: str | None) -> LaserScheme:
 
 def read_run_schemes(path: Path) -> dict[int, LaserScheme]:
     """Read the malformed-width beamtime CSV using its named header row."""
-    with path.open(newline="", encoding="utf-8-sig") as stream:
-        rows = list(csv.reader(stream))
-    header_index = next(
-        (i for i, row in enumerate(rows) if "Run No." in row),
-        None,
-    )
-    if header_index is None:
-        raise ValueError(f"No 'Run No.' header found in {path}")
-    header = rows[header_index]
-    run_column = header.index("Run No.")
-    scheme_column = header.index("Laser On/Off scheme")
-    result: dict[int, LaserScheme] = {}
-    for row in rows[header_index + 1 :]:
-        if len(row) <= max(run_column, scheme_column) or not row[run_column].strip():
-            continue
-        try:
-            run = int(row[run_column])
-        except ValueError:
-            continue
-        if run in result:
-            raise ValueError(f"Duplicate run {run} in {path}")
-        result[run] = normalize_scheme(row[scheme_column])
-    return result
+    return {
+        int(row[RUN_COLUMN]): normalize_scheme(str(row["Laser On/Off scheme"]))
+        for row in read_run_rows(path, ("Laser On/Off scheme",))
+    }
 
 
 def states_for_pulses(pulse_ids: np.ndarray, scheme: LaserScheme) -> np.ndarray:
@@ -128,13 +108,6 @@ def add_pump_laser_state(cxi_path: Path, scheme: LaserScheme, replace: bool = Fa
         dataset.attrs["pulse_id_step"] = PULSE_ID_STEP
         dataset.attrs["phase"] = "scheme[0] at pulseId=0; pattern restarts each train"
     return int(np.count_nonzero(states == ON_STATE))
-
-
-def _run_from_name(path: Path) -> int:
-    match = re.search(r"r(\d{4})", path.name)
-    if match is None:
-        raise ValueError(f"Cannot determine run number from {path}")
-    return int(match.group(1))
 
 
 def _state_series(states: np.ndarray) -> pl.Series:
@@ -197,7 +170,7 @@ def label_existing(
     products: dict[int, dict[str, Path]] = {}
     for kind, paths in (("cxi", cxi_paths), ("parquet", parquet_paths)):
         for path in paths:
-            run = _run_from_name(path)
+            run = run_number_from_path(path)
             if runs is None or run in runs:
                 products.setdefault(run, {})[kind] = path
     if not products:

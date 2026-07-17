@@ -6,12 +6,13 @@ import argparse
 from pathlib import Path
 import struct
 
-import yaml
 import h5py
 
 from spb_pipeline.config import DEFAULT_CONFIG, PipelineConfig, load_config
+from spb_pipeline.job_manifests import job_array, write_manifest
+from spb_pipeline.runs import run_number_from_path
 from spb_pipeline.vds.hit_flags import IS_HIT_PATH
-from .vds_metadata import find_cxi_files, parse_run
+from .vds_metadata import find_cxi_files
 
 DEFAULT_OUTPUT = Path("jobs/through_hits.yaml")
 
@@ -58,24 +59,11 @@ def build_manifest(
         }
         for name, run in zip(names, runs, strict=True)
     }
-    jobs["through_hits_array"] = {
-        "command": "job_helper.JobArrayArg",
-        "config": {"jobs": names},
-        "job_preamble": {
-            "array": (
-                f"0-{len(names) - 1}%{config.slurm_max_parallel}"
-                if config.slurm_max_parallel > 0
-                else f"0-{len(names) - 1}"
-            ),
-            "cpus-per-task": max(len(config.event_modules), config.save_hits_workers),
-            "dependency": ["START"],
-            "kill-on-invalid-dep": "yes",
-            "mem": config.slurm_memory,
-            "ntasks": 1,
-            "partition": config.slurm_partition,
-            "time": config.slurm_time,
-        },
-    }
+    jobs["through_hits_array"] = job_array(
+        names,
+        config,
+        cpus=max(len(config.event_modules), config.save_hits_workers),
+    )
     return {"jobs": jobs}
 
 
@@ -96,7 +84,9 @@ def main() -> None:
     )
     args = parser.parse_args()
     config = load_config(args.config)
-    runs = args.runs or [parse_run(path) for path in find_cxi_files(config.vds_dir)]
+    runs = args.runs or [
+        run_number_from_path(path) for path in find_cxi_files(config.vds_dir)
+    ]
     if not runs:
         raise SystemExit("No VDS CXI files found")
     runs = sorted(set(runs))
@@ -107,16 +97,8 @@ def main() -> None:
     if not runs:
         raise SystemExit("All selected runs already have complete EMC outputs")
     manifest = build_manifest(runs, args.config, config, args.force)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    if args.output.exists() and yaml.safe_load(args.output.read_text()) == manifest:
-        print(f"Unchanged: {args.output} ({len(runs)} runs)")
-        return
-    if args.output.exists():
-        args.output.with_suffix(args.output.suffix + ".previous").write_text(
-            args.output.read_text()
-        )
-    args.output.write_text(yaml.safe_dump(manifest, sort_keys=False))
-    print(f"Wrote {args.output} for {len(runs)} runs")
+    changed = write_manifest(args.output, manifest)
+    print(f"Configured {len(runs)} runs (changed={changed})")
 
 
 if __name__ == "__main__":

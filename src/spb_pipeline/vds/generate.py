@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -12,6 +11,7 @@ from pathlib import Path
 import h5py
 
 from spb_pipeline.config import DEFAULT_CONFIG, PipelineConfig, load_config
+from spb_pipeline.runs import run_number_from_path
 from .hit_flags import add_hit_flags
 from .pump_laser import add_pump_laser_state, read_run_schemes
 
@@ -19,16 +19,9 @@ DATA_PATH = "entry_1/instrument_1/detector_1/data"
 LITPIXELS_PATH = "entry_1/instrument_1/litpixels"
 
 
-def run_number(path: Path) -> int:
-    match = re.fullmatch(r"r(\d{4})", path.name)
-    if match is None:
-        raise ValueError(f"Invalid run directory name: {path.name}")
-    return int(match.group(1))
-
-
 def available_runs(config: PipelineConfig, source: str) -> list[int]:
     return [
-        run_number(p)
+        run_number_from_path(p)
         for p in sorted((config.proposal_dir / source).glob("r[0-9][0-9][0-9][0-9]"))
     ]
 

@@ -8,7 +8,6 @@ the configured reconstruction directory rather than in the source tree.
 from __future__ import annotations
 
 import argparse
-import csv
 import emcfile
 import json
 from itertools import count
@@ -21,6 +20,7 @@ from scipy.spatial import KDTree
 import yaml
 
 from spb_pipeline.config import DEFAULT_CONFIG, load_config
+from spb_pipeline.runs import runs_for_sample
 from spb_pipeline.reconstruction.clcc_emc2d import (
     EMC2DArgs,
     LocalEMCHitIndices,
@@ -41,16 +41,6 @@ GPU_PREAMBLE = {
     "mem": "85G",
     "dependency": ["START"],
 }
-
-
-def _sample_runs(run_info: Path, sample: str) -> list[int]:
-    lines = run_info.read_text(encoding="utf-8-sig").splitlines()
-    start = next(i for i, line in enumerate(lines) if line.startswith("Run No."))
-    return [
-        int(row["Run No."])
-        for row in csv.DictReader(lines[start:])
-        if row.get("Sample") == sample
-    ]
 
 
 def _slug(value: str) -> str:
@@ -104,7 +94,7 @@ def prepare_initial(
     else:
         if run_info is None or sample is None:
             raise ValueError("Pass either selected_hits or both run_info and sample")
-        runs = _sample_runs(run_info, sample)
+        runs = runs_for_sample(run_info, sample)
         frames = database.filter(pl.col("run").is_in(runs)).sort("run", "emc_id")
         selection_source = str(run_info.resolve())
     if frames.is_empty():

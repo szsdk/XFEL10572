@@ -110,7 +110,7 @@ class LocalEMCHitIndices(BaseModel):
 class HttpEMCHitIndices(LocalEMCHitIndices):
     url: Optional[str] = None
     chunk_size: int = 1000
-    api_key: str = "ltohsba_4qv7M2Ltm7xXQJSR3ZA14sENGUzU906iAEo"
+    api_key: Optional[str] = None
 
     def data(self, pidx):
         if self.url is None:

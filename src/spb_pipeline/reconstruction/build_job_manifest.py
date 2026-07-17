@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 from pathlib import Path
 import re
 
@@ -11,23 +10,15 @@ import emcfile
 import yaml
 
 from spb_pipeline.config import DEFAULT_CONFIG
+from spb_pipeline.runs import runs_for_sample
 
 DEFAULT_OUTPUT = Path("jobs/neoemc_2d.yaml")
 
 
 def _runs_for_sample(sample: str, run_info: Path, emc_dir: Path) -> list[int]:
     """Return sample-labelled runs with a readable, non-empty bin4 EMC file."""
-    lines = run_info.read_text(encoding="utf-8-sig").splitlines()
-    try:
-        header_index = next(i for i, line in enumerate(lines) if line.startswith("Run No."))
-    except StopIteration as error:
-        raise ValueError(f"Could not find the 'Run No.' header in {run_info}") from error
-    rows = csv.DictReader(lines[header_index:])
     runs = []
-    for row in rows:
-        if row.get("Sample") != sample:
-            continue
-        run = int(row["Run No."])
+    for run in runs_for_sample(run_info, sample):
         pattern_path = emc_dir / f"r{run:04d}.emc"
         if pattern_path.is_file() and emcfile.PatternsSOneEMC(pattern_path).num_data > 0:
             runs.append(run)

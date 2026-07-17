@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import csv
 import re
 from pathlib import Path
 
-import numpy as np
 import polars as pl
+
+from spb_pipeline.runs import RUN_COLUMN, read_run_rows
 
 
 PARAMETERS: dict[str, tuple[str, str]] = {
@@ -39,47 +39,26 @@ def _parse_quantity(value: str, unit_pattern: str, field: str) -> float | None:
 
 def read_run_conditions(path: Path) -> pl.DataFrame:
     """Read sample, delay, fluence and scheme from the variable-width run CSV."""
-    with path.open(newline="", encoding="utf-8-sig") as stream:
-        rows = list(csv.reader(stream))
-    header_index = next(
-        (index for index, row in enumerate(rows) if "Run No." in row), None
-    )
-    if header_index is None:
-        raise ValueError(f"No 'Run No.' header found in {path}")
-    header = rows[header_index]
-    positions = {
-        name: header.index(name)
-        for name in (
-            "Run No.",
-            "Sample",
-            "Laser On/Off scheme",
-            "Laser Fluence",
-            "Delay",
-        )
-    }
     records = []
-    for row in rows[header_index + 1 :]:
-        if len(row) <= max(positions.values()) or not row[positions["Run No."]].strip():
-            continue
-        try:
-            run = int(row[positions["Run No."]])
-        except ValueError:
-            continue
+    for row in read_run_rows(
+        path,
+        ("Sample", "Laser On/Off scheme", "Laser Fluence", "Delay"),
+    ):
         scheme = " ".join(
-            row[positions["Laser On/Off scheme"]].strip().upper().split()
+            str(row["Laser On/Off scheme"]).upper().split()
         )
         records.append(
             {
-                "run": run,
-                "sample": row[positions["Sample"]].strip() or None,
+                "run": int(row[RUN_COLUMN]),
+                "sample": row["Sample"] or None,
                 "pump_laser_scheme_log": scheme or None,
                 "laser_fluence_mj_cm2": _parse_quantity(
-                    row[positions["Laser Fluence"]],
+                    str(row["Laser Fluence"]),
                     r"mJ\s*/\s*cm(?:\^?2|²)",
                     "Laser Fluence",
                 ),
                 "delay_ps": _parse_quantity(
-                    row[positions["Delay"]], r"ps", "Delay"
+                    str(row["Delay"]), r"ps", "Delay"
                 ),
             }
         )
@@ -88,8 +67,6 @@ def read_run_conditions(path: Path) -> pl.DataFrame:
         pl.col("laser_fluence_mj_cm2").cast(pl.Float64),
         pl.col("delay_ps").cast(pl.Float64),
     )
-    if result["run"].n_unique() != result.height:
-        raise ValueError(f"Duplicate run numbers in {path}")
     return result
 
 

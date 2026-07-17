@@ -5,9 +5,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import yaml
-
 from spb_pipeline.config import DEFAULT_CONFIG, PipelineConfig, load_config
+from spb_pipeline.job_manifests import job_array, write_manifest
 
 from .generate import available_runs
 
@@ -51,24 +50,12 @@ def build_manifest(
             },
             "job_preamble": {},
         }
-    jobs["vds_array"] = {
-        "command": "job_helper.JobArrayArg",
-        "config": {"jobs": names},
-        "job_preamble": {
-            "array": (
-                f"0-{len(names) - 1}%{max_parallel}"
-                if max_parallel > 0
-                else f"0-{len(names) - 1}"
-            ),
-            "cpus-per-task": 1,
-            "dependency": ["START"],
-            "kill-on-invalid-dep": "yes",
-            "mem": config.slurm_memory,
-            "ntasks": 1,
-            "partition": partition,
-            "time": config.slurm_time,
-        },
-    }
+    jobs["vds_array"] = job_array(
+        names,
+        config,
+        max_parallel=max_parallel,
+        partition=partition,
+    )
     return {"jobs": jobs}
 
 
@@ -93,17 +80,8 @@ def main() -> None:
         args.partition or config.slurm_partition,
         args.force,
     )
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    if args.output.exists():
-        previous = yaml.safe_load(args.output.read_text())
-        if previous == manifest:
-            print(f"Unchanged: {args.output} ({len(runs)} runs)")
-            return
-        backup = args.output.with_suffix(args.output.suffix + ".previous")
-        backup.write_text(args.output.read_text())
-        print(f"Saved previous manifest to {backup}")
-    args.output.write_text(yaml.safe_dump(manifest, sort_keys=False))
-    print(f"Wrote {args.output} for {len(runs)} runs")
+    changed = write_manifest(args.output, manifest)
+    print(f"Configured {len(runs)} runs (changed={changed})")
 
 
 if __name__ == "__main__":

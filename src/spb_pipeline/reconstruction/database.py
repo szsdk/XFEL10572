@@ -14,7 +14,6 @@ from pathlib import Path
 import tempfile
 
 import emcfile
-import numpy as np
 import polars as pl
 
 from spb_pipeline.config import DEFAULT_CONFIG, PipelineConfig, load_config
