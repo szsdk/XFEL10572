@@ -7,17 +7,19 @@ import neoemc.cuda.model as nm
 import numpy as np
 import polars as pl
 
-from . import LogLikeliArgs, convert_detectors_to_2d, logger
-
-GOOD_PIXEL = 0
-EXCLUDED_PIXEL = 2
+from . import (
+    LogLikeliArgs,
+    convert_detectors_to_2d,
+    detector_pixel_selection,
+    logger,
+)
 
 
 def initialize_data(data, pixel_space, inplane_rotations):
     convert_detectors_to_2d(data, pixel_space)
 
     env = ne.misc.DotDict()
-   env.data_h = data
+    env.data_h = data
     env.data = nc.to_cuda(data)
     # env.res_stg = ne.rescaling_fluence(data)
     env.para = ne.misc.DotDict()
@@ -62,14 +64,11 @@ def run(a: LogLikeliArgs):
     det = ef.detector(a.detector_fn)
 
     dn = deepcopy(det)
-    radius = np.linalg.norm(dn.coor, axis=1)
-    if a.minimum_detector_radius is not None:
-        dn.mask[
-            (radius < a.minimum_detector_radius) & (dn.mask == GOOD_PIXEL)
-        ] = EXCLUDED_PIXEL
-    if a.maximum_detector_radius is not None:
-        dn.mask[radius > a.maximum_detector_radius] = EXCLUDED_PIXEL
-    pidx = dn.mask == GOOD_PIXEL
+    pidx = detector_pixel_selection(
+        dn,
+        a.minimum_detector_radius,
+        a.maximum_detector_radius,
+    )
     dn = dn[pidx]
     pn = a.pattern_fn.data(pidx)
     logger.info(pn)

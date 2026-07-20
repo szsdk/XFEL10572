@@ -179,9 +179,77 @@ three `cl.h5` files are finite. Terminal state and JobHelper provenance are in
 
 ## Later iterations
 
+### Single-submission array workflow
+
+For new reconstructions, `spb-clcc-array` replaces the resident
+`spb-clcc-run` monitor. Reconstruction and full-dataset likelihood workers are
+Slurm arrays; preparation, validation, and CLCC aggregation are ordinary jobs.
+Every edge is an `afterok` dependency, so JobHelper submits the entire graph in
+one command and Slurm advances it only after the preceding job or complete
+array succeeds.
+
+The expanded-support rerun uses label
+`au_bipyramids_30_100_det_v3_r0_350_array`. Its likelihood parameters were
+chosen from 5,000 reproducibly sampled hit patterns and the v3 bin4 detector:
+
+| Native radius | Valid pixels | Fraction of photons on all valid pixels | Interpretation |
+| ---: | ---: | ---: | --- |
+| `15–250` | 7,518 | 91.19% | Previous cutoff |
+| `0–350` | 14,850 | 93.05% | Selected compromise; retains weak high-q structure |
+| `0–500` | 31,398 | 96.30% | Over four times as many pixels as the old cutoff |
+
+The first valid v3 bin4 pixel is at radius 31.10, so lowering the minimum from
+15 to 0 does not admit beam-centre pixels; it simply makes the detector mask
+authoritative. Above roughly radius 350, the sampled radial mean approaches a
+flat background floor near 0.01 photon per pixel per frame. Extending to 500
+would therefore more than double the selected pixel count again for only 3.25
+percentage points of additional photons. Both reconstruction and likelihood
+use the shared `0–350` selector and produce a 143×143 real-pixel model grid.
+The sampled radial totals are preserved in
+`reconstruction/clcc_emc2d/radial_profile_v3_bin4_5000.npz`.
+
+Prepare iteration 0 and the complete three-generation graph with:
+
+```bash
+uv run spb-clcc-prepare \
+  --config configs/current.toml \
+  --run-database /gpfs/exfel/u/scratch/SPB/202601/p010572/vds/run_sample_info.parquet \
+  --sample 'Au bipyramids 30-100' \
+  --label au_bipyramids_30_100_det_v3_r0_350_array \
+  --datasets 32 --models-per-job 8 --iterations 80 --seed 333 \
+  --minimum-detector-radius 0 --maximum-detector-radius 350
+
+uv run spb-clcc-array au_bipyramids_30_100_det_v3_r0_350_array \
+  --config configs/current.toml --generations 3 \
+  --datasets 128 --patterns-per-dataset 15000 \
+  --models-per-task 4 --reconstruction-iterations 80 \
+  --sigma 0.5 --seed 333 \
+  --minimum-detector-radius 0 --maximum-detector-radius 350 \
+  --inplane-rotations 367 --likelihood-beta 1
+```
+
+Submit all six arrays and eight dependent jobs with one JobHelper command:
+
+```bash
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v3_r0_350_array/dependency_jobs.yaml
+uv run jh project from-config "$manifest" - run --nodry
+```
+
+The resulting dependency chain is:
+
+```text
+reconstruction array → validate models → likelihood array → CLCC
+    → prepare next patterns → reconstruction array → ...
+```
+
+An `afterok` dependency on an array waits for every array task. If any task
+fails, downstream jobs remain blocked and are removed automatically by
+Slurm's `kill-on-invalid-dep` behavior. No coordinator process needs to remain
+running after submission.
+
 ### Run several generations in one command
 
-`spb-clcc-run` is the preferred coordinator for a multi-generation workflow.
+`spb-clcc-run` is the legacy monitored coordinator for a multi-generation workflow.
 It submits every reconstruction and likelihood/CLCC manifest through
 JobHelper, waits for Slurm to report successful completion, then creates the
 next data-dependent t-SNE neighbourhoods. State is written atomically to

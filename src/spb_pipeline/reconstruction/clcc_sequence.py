@@ -251,6 +251,8 @@ def run_sequence(
                 reconstruction_iterations,
                 sigma,
                 seed + iteration * 1009,
+                minimum_detector_radius,
+                maximum_detector_radius,
             )
         reconstruction_name = f"iter{iteration:04d}/reconstruction"
         reconstruction = _register_stage(

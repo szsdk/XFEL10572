@@ -11,7 +11,12 @@ import numpy as np
 import polars as pl
 from mpi4py import MPI
 
-from . import EMC2DArgs, convert_detectors_to_2d, logger
+from . import (
+    EMC2DArgs,
+    convert_detectors_to_2d,
+    detector_pixel_selection,
+    logger,
+)
 
 
 def initialize_data(data, pixel_space):
@@ -138,9 +143,11 @@ def run(a: EMC2DArgs):
     det = ef.detector(a.detector_fn)
 
     dn = deepcopy(det)
-    dn.mask[(np.linalg.norm(dn.coor, axis=1) < 15) & (dn.mask == 0)] = 2
-    dn.mask[(np.linalg.norm(dn.coor, axis=1) > 250)] = 2
-    pidx = dn.mask == 0
+    pidx = detector_pixel_selection(
+        dn,
+        a.minimum_detector_radius,
+        a.maximum_detector_radius,
+    )
     dn = dn[pidx]
     # pn = pn[:, pidx]
     pn = a.pattern_fn.data(pidx)

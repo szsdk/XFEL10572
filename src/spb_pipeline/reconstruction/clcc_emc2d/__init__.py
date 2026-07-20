@@ -16,6 +16,24 @@ from pydantic import (
 
 
 DETECTOR_PIXEL_SPACE = "real"
+GOOD_PIXEL = 0
+EXCLUDED_PIXEL = 2
+
+
+def detector_pixel_selection(
+    detector,
+    minimum_detector_radius: float | None,
+    maximum_detector_radius: float | None,
+) -> np.ndarray:
+    """Apply radial cutoffs and return pixels that remain usable."""
+    radius = np.linalg.norm(detector.coor, axis=1)
+    if minimum_detector_radius is not None:
+        detector.mask[
+            (radius < minimum_detector_radius) & (detector.mask == GOOD_PIXEL)
+        ] = EXCLUDED_PIXEL
+    if maximum_detector_radius is not None:
+        detector.mask[radius > maximum_detector_radius] = EXCLUDED_PIXEL
+    return detector.mask == GOOD_PIXEL
 
 
 def convert_detectors_to_2d(
@@ -181,6 +199,21 @@ class EMC2DArgs(JobArgBase):
     num_single: int = 0
     seed: int = 333
     pixel_space: Literal["real"] = DETECTOR_PIXEL_SPACE
+    minimum_detector_radius: Optional[float] = Field(default=15.0, ge=0)
+    maximum_detector_radius: Optional[float] = Field(default=250.0, gt=0)
+
+    @model_validator(mode="after")
+    def check_detector_radius_range(self):
+        if (
+            self.minimum_detector_radius is not None
+            and self.maximum_detector_radius is not None
+            and self.minimum_detector_radius >= self.maximum_detector_radius
+        ):
+            raise ValueError(
+                "minimum_detector_radius must be smaller than "
+                "maximum_detector_radius"
+            )
+        return self
 
     def run(self):
         from ._emc2d_run import run

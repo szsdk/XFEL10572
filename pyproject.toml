@@ -52,6 +52,7 @@ spb-clcc-prepare = "spb_pipeline.reconstruction.clcc_workflow:main"
 spb-clcc-likelihood = "spb_pipeline.reconstruction.clcc_workflow:main_likelihood"
 spb-clcc-next = "spb_pipeline.reconstruction.clcc_workflow:main_next"
 spb-clcc-run = "spb_pipeline.reconstruction.clcc_sequence:main"
+spb-clcc-array = "spb_pipeline.reconstruction.clcc_array_workflow:main"
 spb-mcmc-prepare = "spb_pipeline.fitting.jobs:main"
 spb-mcmc-combine = "spb_pipeline.fitting.combine:main"
 

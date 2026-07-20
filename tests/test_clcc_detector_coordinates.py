@@ -1,6 +1,8 @@
 from unittest.mock import patch
 from typing import get_args
+from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
@@ -9,6 +11,7 @@ from spb_pipeline.reconstruction.clcc_emc2d import (
     EMC2DArgs,
     LogLikeliArgs,
     convert_detectors_to_2d,
+    detector_pixel_selection,
 )
 
 
@@ -24,6 +27,20 @@ def likelihood_args(**overrides):
     }
     values.update(overrides)
     return LogLikeliArgs.model_validate(values)
+
+
+def reconstruction_args(**overrides):
+    values = {
+        "detector_fn": "detector.h5",
+        "pattern_fn": {
+            "patterns": {"frame_ids_fn": "frames.parquet"},
+        },
+        "output_fn": "models.parquet",
+        "num_iterations": 1,
+        "models": [0],
+    }
+    values.update(overrides)
+    return EMC2DArgs.model_validate(values)
 
 
 def test_clcc_stages_share_real_space_detector_coordinates():
@@ -83,3 +100,29 @@ def test_likelihood_detector_radius_cutoffs_can_be_disabled():
 
     assert args.minimum_detector_radius is None
     assert args.maximum_detector_radius is None
+
+
+def test_reconstruction_and_likelihood_accept_the_same_radial_cutoffs():
+    reconstruction = reconstruction_args(
+        minimum_detector_radius=0,
+        maximum_detector_radius=350,
+    )
+    likelihood = likelihood_args(
+        minimum_detector_radius=0,
+        maximum_detector_radius=350,
+    )
+
+    assert reconstruction.minimum_detector_radius == likelihood.minimum_detector_radius
+    assert reconstruction.maximum_detector_radius == likelihood.maximum_detector_radius
+
+
+def test_detector_pixel_selection_uses_mask_and_radial_cutoffs():
+    detector = SimpleNamespace(
+        coor=np.array([[0.0, 0, 0], [100.0, 0, 0], [200.0, 0, 0], [400.0, 0, 0]]),
+        mask=np.array([0, 2, 0, 0], dtype=np.uint8),
+    )
+
+    selected = detector_pixel_selection(detector, 50, 350)
+
+    assert selected.tolist() == [False, False, True, False]
+    assert detector.mask.tolist() == [2, 2, 0, 2]

@@ -95,6 +95,8 @@ def prepare_initial(
     models_per_job: int,
     iterations: int,
     seed: int,
+    minimum_detector_radius: float = 15.0,
+    maximum_detector_radius: float = 250.0,
 ) -> Path:
     config = load_config(config_path)
     if config.reconstruction_detector_file is None:
@@ -170,6 +172,8 @@ def prepare_initial(
             models=models,
             num_single=0,
             seed=seed + job_index * 23,
+            minimum_detector_radius=minimum_detector_radius,
+            maximum_detector_radius=maximum_detector_radius,
         )
         jobs[f"emc2d_{job_index:03d}"] = {
             "command": "spb_pipeline.reconstruction.clcc_emc2d.EMC2DArgs",
@@ -191,6 +195,8 @@ def prepare_initial(
                 "models_per_job": models_per_job,
                 "iterations": iterations,
                 "seed": seed,
+                "minimum_detector_radius": minimum_detector_radius,
+                "maximum_detector_radius": maximum_detector_radius,
             },
             sort_keys=False,
         ),
@@ -324,6 +330,8 @@ def prepare_next_iteration(
     reconstruction_iterations: int = 80,
     sigma: float = 0.5,
     seed: int = 333,
+    minimum_detector_radius: float = 15.0,
+    maximum_detector_radius: float = 250.0,
 ) -> Path:
     """Sample local t-SNE neighbourhoods and prepare the next model ensemble."""
     if iteration < 1:
@@ -379,6 +387,8 @@ def prepare_next_iteration(
             models=models,
             num_single=0,
             seed=seed + job_index * 23,
+            minimum_detector_radius=minimum_detector_radius,
+            maximum_detector_radius=maximum_detector_radius,
         )
         jobs[f"emc2d_{job_index:03d}"] = {
             "command": "spb_pipeline.reconstruction.clcc_emc2d.EMC2DArgs",
@@ -406,6 +416,8 @@ def main() -> None:
     parser.add_argument("--models-per-job", type=int, default=8)
     parser.add_argument("--iterations", type=int, default=80)
     parser.add_argument("--seed", type=int, default=333)
+    parser.add_argument("--minimum-detector-radius", type=float, default=15.0)
+    parser.add_argument("--maximum-detector-radius", type=float, default=250.0)
     args = parser.parse_args()
     prepare_initial(
         args.config,
@@ -417,6 +429,8 @@ def main() -> None:
         args.models_per_job,
         args.iterations,
         args.seed,
+        args.minimum_detector_radius,
+        args.maximum_detector_radius,
     )
 
 
@@ -456,6 +470,8 @@ def main_next() -> None:
     parser.add_argument("--reconstruction-iterations", type=int, default=80)
     parser.add_argument("--sigma", type=float, default=0.5)
     parser.add_argument("--seed", type=int, default=333)
+    parser.add_argument("--minimum-detector-radius", type=float, default=15.0)
+    parser.add_argument("--maximum-detector-radius", type=float, default=250.0)
     args = parser.parse_args()
     prepare_next_iteration(
         args.config,
@@ -467,6 +483,8 @@ def main_next() -> None:
         args.reconstruction_iterations,
         args.sigma,
         args.seed,
+        args.minimum_detector_radius,
+        args.maximum_detector_radius,
     )
 
 
