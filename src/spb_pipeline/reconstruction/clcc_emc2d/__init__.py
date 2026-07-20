@@ -1,6 +1,6 @@
 import glob
 from pathlib import Path
-from typing import Optional, Union
+from typing import Literal, Optional, Union
 
 import emcfile as ef
 import numpy as np
@@ -10,8 +10,26 @@ from loguru import logger
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     model_validator,
 )
+
+
+DETECTOR_PIXEL_SPACE = "real"
+
+
+def convert_detectors_to_2d(
+    data,
+    pixel_space: Literal["real"] = DETECTOR_PIXEL_SPACE,
+):
+    """Convert every detector using the coordinate convention shared by EMC stages."""
+    for _, detector in data:
+        ef.get_2ddet(
+            detector,
+            pixel_space=pixel_space,
+            inplace=True,
+        )
+    return data
 
 
 class PatternSelection(BaseModel):
@@ -162,6 +180,7 @@ class EMC2DArgs(JobArgBase):
     # num_models: int = 4
     num_single: int = 0
     seed: int = 333
+    pixel_space: Literal["real"] = DETECTOR_PIXEL_SPACE
 
     def run(self):
         from ._emc2d_run import run
@@ -194,6 +213,52 @@ class LogLikeliArgs(JobArgBase):
     model_files_glob: str
     models: Union[list[int], ModelRange]
     top_k: Optional[int] = None
+    pixel_space: Literal["real"] = DETECTOR_PIXEL_SPACE
+    minimum_detector_radius: Optional[float] = Field(
+        default=15.0,
+        ge=0,
+        description=(
+            "Exclude pixels below this radius in the detector file's native "
+            "coordinate units; use None to disable the inner cutoff."
+        ),
+    )
+    maximum_detector_radius: Optional[float] = Field(
+        default=250.0,
+        gt=0,
+        description=(
+            "Exclude pixels above this radius in the detector file's native "
+            "coordinate units; use None to disable the outer cutoff."
+        ),
+    )
+    inplane_rotations: int = Field(
+        default=367,
+        ge=1,
+        description="Number of uniformly sampled in-plane orientations.",
+    )
+    beta: float = Field(
+        default=1.0,
+        gt=0,
+        description="Inverse-temperature multiplier for Poisson likelihoods.",
+    )
+    parquet_compression_level: int = Field(
+        default=9,
+        ge=1,
+        le=22,
+        description="Zstandard compression level for likelihood Parquet output.",
+    )
+
+    @model_validator(mode="after")
+    def check_detector_radius_range(self):
+        if (
+            self.minimum_detector_radius is not None
+            and self.maximum_detector_radius is not None
+            and self.minimum_detector_radius >= self.maximum_detector_radius
+        ):
+            raise ValueError(
+                "minimum_detector_radius must be smaller than "
+                "maximum_detector_radius"
+            )
+        return self
 
     def iter_model(self):
         if isinstance(self.models, ModelRange):

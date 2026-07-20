@@ -8,16 +8,16 @@ the configured reconstruction directory rather than in the source tree.
 from __future__ import annotations
 
 import argparse
-import emcfile
 import json
+import re
 from itertools import count
 from pathlib import Path
-import re
 
-import polars as pl
+import emcfile
 import numpy as np
-from scipy.spatial import KDTree
+import polars as pl
 import yaml
+from scipy.spatial import KDTree
 
 from spb_pipeline.config import DEFAULT_CONFIG, load_config
 from spb_pipeline.db import runs_for_sample
@@ -29,10 +29,9 @@ from spb_pipeline.reconstruction.clcc_emc2d import (
     PatternSelection,
 )
 
-
 GPU_PREAMBLE = {
     "output": "log/slurm/%j.out",
-    "partition": "allgpu",
+    "partition": "upex,allgpu",
     "constraint": "GPU,A100|V100|P100",
     "kill-on-invalid-dep": "yes",
     "ntasks": 1,
@@ -42,6 +41,12 @@ GPU_PREAMBLE = {
     "dependency": ["START"],
 }
 
+# A valid reconstructed intensity should cover most of its circular reciprocal-
+# space support.  Testing coverage inside the model disk makes the quality gate
+# independent of detector distance and output-array dimensions; the former
+# fixed zero-count threshold was specific to the 339 x 339 v2 models.
+MIN_MODEL_DISK_COVERAGE = 0.80
+
 
 def _slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
@@ -50,6 +55,34 @@ def _slug(value: str) -> str:
 def _chunk_sizes(items: int, chunks: int) -> list[int]:
     quotient, remainder = divmod(items, chunks)
     return [quotient + (index < remainder) for index in range(chunks)]
+
+
+def _valid_reconstructed_models(
+    arrays: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Return a detector-size-independent model quality mask.
+
+    EMC writes square images whose meaningful reciprocal-space support is the
+    largest centred disk. Pixels outside that disk are structural zeros and
+    must not count against a model. A model is accepted when it is finite and
+    at least ``MIN_MODEL_DISK_COVERAGE`` of the disk is nonzero.
+    """
+    arrays = np.asarray(arrays)
+    if arrays.ndim != 3 or arrays.shape[1] != arrays.shape[2]:
+        raise ValueError(
+            f"Reconstructed models must have shape (models, side, side), got {arrays.shape}"
+        )
+    side = arrays.shape[1]
+    centre = (side - 1) / 2
+    coordinates = np.arange(side, dtype=np.float64) - centre
+    disk = coordinates[:, None] ** 2 + coordinates[None, :] ** 2 <= centre**2
+    disk_pixels = int(disk.sum())
+    nonzero_in_disk = np.count_nonzero(arrays[:, disk], axis=1)
+    finite = np.isfinite(arrays).all(axis=(1, 2))
+    accepted = finite & (
+        nonzero_in_disk >= np.ceil(MIN_MODEL_DISK_COVERAGE * disk_pixels)
+    )
+    return accepted, nonzero_in_disk, disk_pixels
 
 
 def prepare_initial(
@@ -74,9 +107,7 @@ def prepare_initial(
         selected = pl.read_parquet(selected_hits)
         if "hit_id" not in selected.columns:
             raise ValueError(f"{selected_hits} does not contain a hit_id column")
-        frame_ids = selected.select(
-            pl.col("hit_id").cast(pl.UInt64).alias("frame_id")
-        )
+        frame_ids = selected.select(pl.col("hit_id").cast(pl.UInt64).alias("frame_id"))
         if frame_ids["frame_id"].null_count():
             raise ValueError(f"{selected_hits} contains null hit_id values")
         if frame_ids["frame_id"].n_unique() != frame_ids.height:
@@ -85,7 +116,9 @@ def prepare_initial(
             "run", "emc_id"
         )
         if frames.height != frame_ids.height:
-            missing = frame_ids.join(database.select("frame_id"), on="frame_id", how="anti")
+            missing = frame_ids.join(
+                database.select("frame_id"), on="frame_id", how="anti"
+            )
             raise ValueError(
                 f"{missing.height} selected hit_id values are absent from {database_path}"
             )
@@ -109,7 +142,9 @@ def prepare_initial(
     models_dir = workdir / "iter0000" / "models"
     chunks_dir.mkdir(parents=True, exist_ok=True)
     models_dir.mkdir(parents=True, exist_ok=True)
-    frames.select("run", "emc_id", "frame_id").write_parquet(workdir / "frame_id.parquet")
+    frames.select("run", "emc_id", "frame_id").write_parquet(
+        workdir / "frame_id.parquet"
+    )
 
     chunk_paths = []
     offset = 0
@@ -166,7 +201,16 @@ def prepare_initial(
     return path
 
 
-def prepare_likelihood(config_path: Path, label: str, iteration: int = 0) -> Path:
+def prepare_likelihood(
+    config_path: Path,
+    label: str,
+    iteration: int = 0,
+    minimum_detector_radius: float | None = 15.0,
+    maximum_detector_radius: float | None = 250.0,
+    inplane_rotations: int = 367,
+    beta: float = 1.0,
+    parquet_compression_level: int = 9,
+) -> Path:
     """Score all selected frames against one iteration's reconstructed models."""
     config = load_config(config_path)
     if config.reconstruction_detector_file is None:
@@ -175,18 +219,23 @@ def prepare_likelihood(config_path: Path, label: str, iteration: int = 0) -> Pat
     iteration_dir = workdir / f"iter{iteration:04d}"
     model_paths = sorted((iteration_dir / "models").glob("*.parquet"))
     if not model_paths:
-        raise FileNotFoundError(f"No reconstructed models in {iteration_dir / 'models'}")
+        raise FileNotFoundError(
+            f"No reconstructed models in {iteration_dir / 'models'}"
+        )
     models = pl.read_parquet(model_paths).sort("model_id")
     source_model_ids = models["model_id"].to_list()
-    if source_model_ids != list(range(min(source_model_ids), max(source_model_ids) + 1)):
+    if source_model_ids != list(
+        range(min(source_model_ids), max(source_model_ids) + 1)
+    ):
         raise ValueError("Model IDs must be unique and contiguous")
     arrays = models["model"].to_numpy()
-    zero_counts = (arrays.reshape(len(arrays), -1) == 0).sum(axis=1)
-    accepted = np.all(np.isfinite(arrays.reshape(len(arrays), -1)), axis=1) & (
-        zero_counts < 40980
-    )
+    accepted, nonzero_in_disk, disk_pixels = _valid_reconstructed_models(arrays)
     if not accepted.any():
-        raise ValueError("Every reconstructed model failed finite/zero-pixel validation")
+        raise ValueError(
+            "Every reconstructed model failed finite/disk-coverage validation: "
+            f"required {MIN_MODEL_DISK_COVERAGE:.0%} of {disk_pixels} disk pixels; "
+            f"observed {nonzero_in_disk.min()}-{nonzero_in_disk.max()} nonzero pixels"
+        )
     rejected = models.filter(pl.Series(~accepted))["model_id"].to_list()
     validated_model_dir = iteration_dir / "models_validated"
     validated_model_dir.mkdir(parents=True, exist_ok=True)
@@ -197,9 +246,14 @@ def prepare_likelihood(config_path: Path, label: str, iteration: int = 0) -> Pat
         .with_row_index("model_id")
     )
     validated_models.write_parquet(validated_model_path)
+    print(
+        f"Accepted {accepted.sum()}/{len(accepted)} finite models with at least "
+        f"{MIN_MODEL_DISK_COVERAGE:.0%} coverage of the {disk_pixels}-pixel model disk "
+        f"(observed nonzero range {nonzero_in_disk.min()}-{nonzero_in_disk.max()})"
+    )
     if rejected:
         print(
-            f"Rejected {len(rejected)} models at the finite/zero-pixel quality gate: "
+            f"Rejected {len(rejected)} models at the finite/disk-coverage quality gate: "
             f"{rejected}"
         )
     model_ids = validated_models["model_id"].to_list()
@@ -219,9 +273,17 @@ def prepare_likelihood(config_path: Path, label: str, iteration: int = 0) -> Pat
                 bin=4,
                 patterns=PatternSelection(frame_ids_fn=str(chunk.resolve())),
             ),
-            output_fn=str(output_dir / f"{chunk.stem}_{model_range.start:05d}_{model_range.end:05d}.parquet"),
+            output_fn=str(
+                output_dir
+                / f"{chunk.stem}_{model_range.start:05d}_{model_range.end:05d}.parquet"
+            ),
             model_files_glob=str(validated_model_dir / "*.parquet"),
             models=model_range,
+            minimum_detector_radius=minimum_detector_radius,
+            maximum_detector_radius=maximum_detector_radius,
+            inplane_rotations=inplane_rotations,
+            beta=beta,
+            parquet_compression_level=parquet_compression_level,
         )
         name = f"loglikeli_{chunk.stem}"
         jobs[name] = {
@@ -363,12 +425,28 @@ def main_likelihood() -> None:
     parser.add_argument("label")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--iteration", type=int, default=0)
+    parser.add_argument("--minimum-detector-radius", type=float, default=15.0)
+    parser.add_argument("--maximum-detector-radius", type=float, default=250.0)
+    parser.add_argument("--inplane-rotations", type=int, default=367)
+    parser.add_argument("--beta", type=float, default=1.0)
+    parser.add_argument("--parquet-compression-level", type=int, default=9)
     args = parser.parse_args()
-    prepare_likelihood(args.config, args.label, args.iteration)
+    prepare_likelihood(
+        args.config,
+        args.label,
+        args.iteration,
+        args.minimum_detector_radius,
+        args.maximum_detector_radius,
+        args.inplane_rotations,
+        args.beta,
+        args.parquet_compression_level,
+    )
 
 
 def main_next() -> None:
-    parser = argparse.ArgumentParser(description="Prepare a t-SNE-resampled EMC iteration.")
+    parser = argparse.ArgumentParser(
+        description="Prepare a t-SNE-resampled EMC iteration."
+    )
     parser.add_argument("label")
     parser.add_argument("--iteration", required=True, type=int)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)

@@ -22,7 +22,12 @@ with app.setup:
     from spb_pipeline.db import open_databases
 
     CONFIG_PATH = Path(__file__).parents[1] / "configs" / "current.toml"
-    WORKFLOW_LABEL = "au_bipyramids_selected_det_v2"
+    WORKFLOW_LABEL = "au_bipyramids_30_100_det_v3_realspace"
+
+
+@app.cell
+def _():
+    return
 
 
 @app.cell
@@ -170,6 +175,7 @@ def _(config, frames_in_models, random_frame):
     pattern = bin1_db.query(query)[0]
 
     detector = ef.detector(config.detector_file)
+    detector.detd = detector.ewald_rad
     renderer = ef.det_render(detector)
     fig_frame, ax_frame = plt.subplots()
     ax_frame.imshow(
@@ -185,6 +191,11 @@ def _(config, frames_in_models, random_frame):
         title=f"Frame {frame_id}",
     )
     mo.vstack([fig_frame, frame.with_columns(pl.col("hit_id").cast(str))])
+    return
+
+
+@app.cell
+def _():
     return
 
 

@@ -4,10 +4,32 @@ import emcfile as ef
 import numpy as np
 import polars as pl
 from loguru import logger
-from neoemc.analysis import common_line_CC
 
 # from rich.logging import RichHandler
 from sklearn.manifold import TSNE
+
+
+def select_important_models(importances, coverage=0.90, min_models=2):
+    """Select reference models covering the requested assignment probability.
+
+    At least two references are retained because scikit-learn's default t-SNE
+    initialization uses a two-component PCA.  A highly concentrated assignment
+    distribution can otherwise produce a one-column CLCC feature matrix.
+    """
+    importances = np.asarray(importances, dtype=float)
+    if importances.ndim != 1 or importances.size < min_models:
+        raise ValueError(f"Need at least {min_models} model importances")
+    if not 0 < coverage <= 1:
+        raise ValueError("coverage must be in (0, 1]")
+    total = importances.sum()
+    if not np.isfinite(total) or total <= 0:
+        raise ValueError("Model importances must have a positive finite sum")
+
+    order = np.argsort(importances)[::-1]
+    cumulative = np.cumsum(importances[order] / total)
+    count = np.searchsorted(cumulative, coverage, side="left") + 1
+    count = max(min_models, count)
+    return np.sort(order[:count])
 
 
 def build_max_loglikeli(*df_src):
@@ -22,6 +44,8 @@ def build_max_loglikeli(*df_src):
 
 
 def main(output_dir, model_dir=None):
+    from neoemc.analysis import common_line_CC
+
     output_dir = Path(output_dir)
     output_dir.mkdir(exist_ok=True, parents=True)
     root_dir = output_dir.parent
@@ -59,15 +83,8 @@ def main(output_dir, model_dir=None):
     mis = np.zeros(models.shape[0])  # model importences
     mis[ms] = cs / cs.sum()
 
-    def select_importants(a, v):
-        a /= a.sum()
-        idx = np.argsort(a)
-        vs = np.cumsum(a[idx][::-1])
-        i = np.searchsorted(vs, thres_p, side="right")
-        return np.sort(idx[max(0, len(a) - i - 1) :])
-
-    ims = select_importants(mis, thres_p)  # important models
-    logger.info("number of feature models: %d", len(ims))
+    ims = select_important_models(mis, thres_p)
+    logger.info("number of feature models: {}", len(ims))
     cc_d = common_line_CC(
         models,
         (20, 150),

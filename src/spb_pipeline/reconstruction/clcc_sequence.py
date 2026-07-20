@@ -201,6 +201,11 @@ def run_sequence(
     reconstruction_iterations: int,
     sigma: float,
     seed: int,
+    minimum_detector_radius: float,
+    maximum_detector_radius: float,
+    inplane_rotations: int,
+    likelihood_beta: float,
+    parquet_compression_level: int,
     poll_seconds: int,
     project_dir: Path,
     status_only: bool,
@@ -255,7 +260,16 @@ def run_sequence(
 
         likelihood_manifest = iteration_dir / "loglikeli_jobs.yaml"
         if not likelihood_manifest.is_file():
-            prepare_likelihood(config_path, label, iteration)
+            prepare_likelihood(
+                config_path,
+                label,
+                iteration,
+                minimum_detector_radius,
+                maximum_detector_radius,
+                inplane_rotations,
+                likelihood_beta,
+                parquet_compression_level,
+            )
         likelihood_name = f"iter{iteration:04d}/likelihood-clcc"
         likelihood = _register_stage(
             state, state_path, likelihood_name, likelihood_manifest, project_dir
@@ -284,6 +298,11 @@ def main() -> None:
     parser.add_argument("--reconstruction-iterations", type=int, default=80)
     parser.add_argument("--sigma", type=float, default=0.5)
     parser.add_argument("--seed", type=int, default=333)
+    parser.add_argument("--minimum-detector-radius", type=float, default=15.0)
+    parser.add_argument("--maximum-detector-radius", type=float, default=250.0)
+    parser.add_argument("--inplane-rotations", type=int, default=367)
+    parser.add_argument("--likelihood-beta", type=float, default=1.0)
+    parser.add_argument("--parquet-compression-level", type=int, default=9)
     parser.add_argument("--poll-seconds", type=int, default=60)
     parser.add_argument("--project-dir", type=Path, default=Path.cwd())
     parser.add_argument("--status-only", action="store_true")
@@ -298,6 +317,11 @@ def main() -> None:
         args.reconstruction_iterations,
         args.sigma,
         args.seed,
+        args.minimum_detector_radius,
+        args.maximum_detector_radius,
+        args.inplane_rotations,
+        args.likelihood_beta,
+        args.parquet_compression_level,
         args.poll_seconds,
         args.project_dir.resolve(),
         args.status_only,

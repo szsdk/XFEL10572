@@ -67,18 +67,28 @@ as a compatibility shim for saved JobHelper payloads.
 
 ## Current dataset and detector
 
-The workflow label is `au_bipyramids_30_100_det_v2`. It selects the exact
-`Au bipyramids 30-100` label from `vds/run_sample_info.parquet`: 155,973
-hitFlag patterns from 128 runs. The resolved run list is recorded in
-`selection.yaml`.
+The active workflow label is `au_bipyramids_30_100_det_v3`. It selects the
+exact `Au bipyramids 30-100` label from `vds/run_sample_info.parquet`: 155,973
+unique hitFlag patterns from 128 runs. The resolved run list is recorded in
+`selection.yaml`. The 32 initial chunks contain 4,874 or 4,875 patterns and
+cover the selection exactly once.
 
-The reconstruction uses bin4 EMC patterns and:
+The reconstruction uses bin4 EMC patterns and the corrected v3 detector:
 
-`/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/geometry/det_260626_v2_bin4.h5`
+`/gpfs/exfel/u/scratch/SPB/202601/p010572/geom/det_260626_v3_bin4.h5`
 
-The reference radial selection excludes radii below 15 and above 250 after the
-v2 mask, leaving 54,998 active pixels. The detector-distance/Ewald-radius log
-warning is expected; NeoEMC then uses reciprocal-space coordinates.
+This detector has 65,536 pixels and an Ewald radius of 8,500 detector pixels.
+The old `det_v2` workflow is retained only as historical output and must not be
+used for scientific interpretation because its detector geometry is invalid.
+
+The real-space-indexed workflow uses `pixel_space = "real"` for both EMC
+reconstruction and full-dataset likelihood scoring. This convention is a
+validated field in every JobHelper payload; reciprocal-space scoring of a
+real-space-indexed model is rejected. A mismatch found on 2026-07-17 produced
+103×103 reconstruction models but 503×503 likelihood detector coordinates and
+therefore assigned all 155,973 frames to model 0. Those invalid downstream
+outputs are preserved under
+`au_bipyramids_30_100_det_v3_realspace/invalid_coordinate_mismatch_20260717`.
 
 ## Initial EMC iteration
 
@@ -102,46 +112,70 @@ uv run spb-clcc-prepare \
   --config configs/current.toml \
   --run-database /gpfs/exfel/u/scratch/SPB/202601/p010572/vds/run_sample_info.parquet \
   --sample 'Au bipyramids 30-100' \
-  --label au_bipyramids_30_100_det_v2 \
+  --label au_bipyramids_30_100_det_v3 \
   --datasets 32 --models-per-job 8 --iterations 80 --seed 333
 
-manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0000/jobs.yaml
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v3/iter0000/jobs.yaml
 uv run jh project from-config "$manifest" - run
 uv run jh project from-config "$manifest" - run --nodry
 ```
 
 This makes 32 balanced disjoint frame chunks and eight models per job: 256
-initial models. Jobs 23614364–23614395 completed successfully. All model arrays
-were finite, IDs 0–255 were unique, and every model passed the reference
-criterion of fewer than 40,980 zero pixels.
+initial models. For the corrected v3 rerun, initial jobs
+`23639107`–`23639138` completed on 2026-07-17.
+
+Model validation is based on the fraction of nonzero pixels inside the largest
+centred disk of each reconstructed model. A model must be finite and have at
+least 80% nonzero disk coverage. This replaces the old fixed limit of 40,980
+zero pixels, which was tied to the 339×339 v2 output and incorrectly rejected
+every 503×503 v3 model because it counted structural corner pixels.
 
 ## Likelihood and CLCC
 
 Run this after an EMC iteration finishes:
 
 ```bash
-uv run spb-clcc-likelihood au_bipyramids_30_100_det_v2 \
+uv run spb-clcc-likelihood au_bipyramids_30_100_det_v3 \
   --config configs/current.toml --iteration 0
 
-manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0000/loglikeli_jobs.yaml
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v3/iter0000/loglikeli_jobs.yaml
 uv run jh project from-config "$manifest" - run
 uv run jh project from-config "$manifest" - run --nodry
 ```
 
 The manifest contains 32 likelihood jobs and one CLCC job with an `afterok`
-dependency on all scorers. Iteration-0 likelihood jobs 23614471–23614502 and
-CLCC job 23614503 completed successfully.
+dependency on all scorers.
 
-The resulting `loglikeli/cl.h5` contains:
+After this stage, `loglikeli/cl.h5` contains:
 
 | Dataset | Iteration-0 shape | Meaning |
 | --- | ---: | --- |
-| `clcc` | `(256, 179)` | Common-line feature vectors |
+| `clcc` | `(256, 182)` | Common-line feature vectors |
 | `tsne` | `(256, 2)` | Model embedding |
 | `pattern_tsne` | `(155973, 2)` | Pattern coordinates inherited from models |
 | `hit_id` | `(155973,)` | Stable frame IDs |
 
-All iteration-0 values were finite.
+All iteration-0 values were finite in the completed v3 workflow.
+
+## Completed corrected-v3 workflow
+
+The three-generation v3 workflow completed on 2026-07-17:
+
+| Stage | Slurm jobs | Models | Assignments | CLCC shape |
+| --- | --- | ---: | ---: | ---: |
+| `iter0000` reconstruction | `23639107`–`23639138` | 256 | — | — |
+| `iter0000` likelihood/CLCC | `23639231`–`23639263` | 256 | 155,973 | `(256, 182)` |
+| `iter0001` reconstruction | `23639281`–`23639408` | 512 | — | — |
+| `iter0001` likelihood/CLCC | `23639464`–`23639496` | 512 | 155,973 | `(512, 355)` |
+| `iter0002` reconstruction | `23639522`–`23639649` | 512 | — | — |
+| `iter0002` likelihood/CLCC | `23639713`–`23639745` | 512 | 155,973 | `(512, 368)` |
+
+All 288 reconstruction jobs and 99 likelihood/CLCC jobs (387 total) completed
+successfully.
+Every reconstructed model passed finite/disk-coverage validation, every
+iteration contains exactly 155,973 assignments, and all numeric arrays in the
+three `cl.h5` files are finite. Terminal state and JobHelper provenance are in
+`sequence_state.json`.
 
 ## Later iterations
 
@@ -159,7 +193,7 @@ Prepare iteration 0 once, then run three generations (`iter0000` through
 `iter0002`) with:
 
 ```bash
-uv run spb-clcc-run my_selected_reconstruction \
+uv run spb-clcc-run au_bipyramids_30_100_det_v3 \
   --config configs/current.toml \
   --generations 3 \
   --datasets 128 --patterns-per-dataset 15000 \
@@ -173,8 +207,36 @@ the failed stage. To inspect the saved stage without waiting or submitting a
 new stage:
 
 ```bash
-uv run spb-clcc-run my_selected_reconstruction --generations 3 --status-only
+uv run spb-clcc-run au_bipyramids_30_100_det_v3 \
+  --config configs/current.toml --generations 3 --status-only
 ```
+
+Likelihood scoring exposes its numerical controls instead of relying on
+runner constants:
+
+| Option | Default | Meaning |
+| --- | ---: | --- |
+| `--minimum-detector-radius` | `15` | Exclude detector pixels with smaller native-coordinate radius |
+| `--maximum-detector-radius` | `250` | Exclude detector pixels with larger native-coordinate radius |
+| `--inplane-rotations` | `367` | Uniformly sampled in-plane orientations |
+| `--likelihood-beta` | `1` | Poisson likelihood inverse-temperature multiplier |
+| `--parquet-compression-level` | `9` | Zstandard output compression level, from 1 to 22 |
+
+The radius cuts are applied to coordinates read from the detector file before
+conversion to the shared 2D real-pixel convention. The minimum is inclusive at
+its boundary (`radius == minimum` is retained), as is the maximum. For example:
+
+```bash
+uv run spb-clcc-run au_bipyramids_30_100_det_v3 \
+  --config configs/current.toml --generations 3 \
+  --minimum-detector-radius 20 --maximum-detector-radius 240 \
+  --inplane-rotations 720 --likelihood-beta 0.8
+```
+
+The standalone `spb-clcc-likelihood` generator uses the same option names,
+except that its beta option is named `--beta`. All values are serialized into
+each JobHelper job configuration for reproducibility. Programmatic callers can
+set either detector radius to `None` to disable that cutoff.
 
 Before likelihood scoring, reconstructed models pass finite-value and
 zero-pixel quality checks. Rejected models are recorded by their original ID;
@@ -184,34 +246,33 @@ contiguous likelihood IDs, and retain `source_model_id` for provenance.
 Iteration 1 was generated using the reference strategy:
 
 ```bash
-uv run spb-clcc-next au_bipyramids_30_100_det_v2 \
+uv run spb-clcc-next au_bipyramids_30_100_det_v3 \
   --config configs/current.toml --iteration 1 \
   --datasets 128 --patterns-per-dataset 15000 \
   --models-per-job 4 --reconstruction-iterations 80 \
   --sigma 0.5 --seed 333
 
-manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0001/jobs.yaml
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v3/iter0001/jobs.yaml
 uv run jh project from-config "$manifest" - run
 uv run jh project from-config "$manifest" - run --nodry
 ```
 
 The generator adds Gaussian t-SNE noise with σ = 0.5, chooses a random centre,
 and selects its 15,000 nearest patterns with a KD-tree. The 128 jobs reconstruct
-four models each, giving 512 candidates. Iteration-1 jobs are
-23614533–23614660.
+four models each, giving 512 candidates.
 
 After iteration 1 completes, repeat the two operations:
 
 ```bash
 # Score and cluster iteration 1.
-uv run spb-clcc-likelihood au_bipyramids_30_100_det_v2 --iteration 1
-manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0001/loglikeli_jobs.yaml
+uv run spb-clcc-likelihood au_bipyramids_30_100_det_v3 --iteration 1
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v3/iter0001/loglikeli_jobs.yaml
 uv run jh project from-config "$manifest" - run
 uv run jh project from-config "$manifest" - run --nodry
 
 # Only after iter0001/loglikeli/cl.h5 is valid, prepare iteration 2.
-uv run spb-clcc-next au_bipyramids_30_100_det_v2 --iteration 2
-manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v2/iter0002/jobs.yaml
+uv run spb-clcc-next au_bipyramids_30_100_det_v3 --iteration 2
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_bipyramids_30_100_det_v3/iter0002/jobs.yaml
 uv run jh project from-config "$manifest" - run
 uv run jh project from-config "$manifest" - run --nodry
 ```
@@ -262,6 +323,32 @@ To modify the notebook interactively instead:
 ```bash
 uv run marimo edit apps/clcc_reconstruction_viewer.py
 ```
+
+## Condition-dependent t-SNE populations
+
+Use `apps/clcc_condition_distribution.py` to compare pattern populations under
+different pump states, delays, and fluences:
+
+```bash
+uv run marimo edit apps/clcc_condition_distribution.py
+```
+
+The app builds shared 2D t-SNE histograms and shows absolute counts,
+within-condition density, log2 spatial enrichment, standardized Pearson
+residuals, and a direct normalized hotspot-change map. The global chi-square
+test and Cramér's V use raw occupied-bin counts; adjustable Gaussian smoothing
+affects visualization only. Run it without the editor to export the default
+pump-state comparison for the newest complete iteration:
+
+```bash
+uv run apps/clcc_condition_distribution.py
+```
+
+Exports are grouped by condition dimensions below
+`<iteration>/condition_distribution/`. Frame-level p-values are screening
+statistics: patterns from the same run are correlated, so effect size and
+spatial consistency should be reviewed before interpreting a difference as a
+pump response.
 
 ## Validation before advancing
 

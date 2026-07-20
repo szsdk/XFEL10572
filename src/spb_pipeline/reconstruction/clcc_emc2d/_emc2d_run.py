@@ -11,12 +11,11 @@ import numpy as np
 import polars as pl
 from mpi4py import MPI
 
-from . import EMC2DArgs, logger
+from . import EMC2DArgs, convert_detectors_to_2d, logger
 
 
-def initialize_data(data):
-    for _, det in data:
-        ef.get_2ddet(det, inplace=True)
+def initialize_data(data, pixel_space):
+    convert_detectors_to_2d(data, pixel_space)
 
     env = ne.misc.DotDict()
     env.data_h = data
@@ -148,7 +147,7 @@ def run(a: EMC2DArgs):
     logger.info(pn)
     logger.info(dn)
 
-    env = initialize_data(ne.dataset([(pn, dn)]))
+    env = initialize_data(ne.dataset([(pn, dn)]), a.pixel_space)
     models = initialize_models(env, env.data_h[0].detector.den_size, len(a.models))
     reconstruction(a, models, env, a.num_iterations, num_single=a.num_single)
     write(a, models)
