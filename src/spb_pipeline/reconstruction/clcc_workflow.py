@@ -354,13 +354,13 @@ def prepare_next_iteration(
     seed: int = 333,
     minimum_detector_radius: float = 15.0,
     maximum_detector_radius: float = 250.0,
+    binning: int = 4,
 ) -> Path:
     """Sample local t-SNE neighbourhoods and prepare the next model ensemble."""
     if iteration < 1:
         raise ValueError("The next t-SNE-resampled iteration must be >= 1")
     config = load_config(config_path)
-    if config.reconstruction_detector_file is None:
-        raise ValueError("Configure a bin4 reconstruction_detector_file")
+    detector_file = _detector_for_binning(config, binning)
     workdir = config.reconstruction_dir / "clcc_emc2d" / label
     previous_clcc = workdir / f"iter{iteration - 1:04d}" / "loglikeli" / "cl.h5"
     if not previous_clcc.is_file():
@@ -398,10 +398,12 @@ def prepare_next_iteration(
     for job_index, pattern_path in enumerate(pattern_paths):
         models = [next(model_ids) for _ in range(models_per_job)]
         args = EMC2DArgs(
-            detector_fn=str(config.reconstruction_detector_file),
+            detector_fn=str(detector_file),
             pattern_fn=LocalEMCHitIndices(
-                emc_dir=str(config.emc_dir / "bin4"),
-                bin=4,
+                emc_dir=str(
+                    config.emc_dir if binning == 1 else config.emc_dir / "bin4"
+                ),
+                bin=binning,
                 patterns=PatternSelection(frame_ids_fn=str(pattern_path)),
             ),
             output_fn=str(model_dir / f"{min(models):05d}_{max(models):05d}.parquet"),
@@ -498,6 +500,7 @@ def main_next() -> None:
     parser.add_argument("--seed", type=int, default=333)
     parser.add_argument("--minimum-detector-radius", type=float, default=15.0)
     parser.add_argument("--maximum-detector-radius", type=float, default=250.0)
+    parser.add_argument("--bin", dest="binning", type=int, choices=(1, 4), default=4)
     args = parser.parse_args()
     prepare_next_iteration(
         args.config,
@@ -511,6 +514,7 @@ def main_next() -> None:
         args.seed,
         args.minimum_detector_radius,
         args.maximum_detector_radius,
+        args.binning,
     )
 
 
