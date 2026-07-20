@@ -247,6 +247,55 @@ The 2026-07-20 submission is recorded by JobHelper in
 Jobs `23666992` and `23666997` prepare the iteration-1 and iteration-2
 t-SNE-neighbourhood pattern selections, respectively.
 
+#### Bright-pattern reconstruction (`good_photon_count > 2000`)
+
+The strict good-pixel selection contains 21,588 of the 155,973
+`Au bipyramids 30-100` patterns (13.84%) across all 128 runs. A good-photon
+count is the bin4 sparse EMC sum over pixels marked `GOOD` in
+`det_260626_v3_bin4.h5`; the selection uses `> 2000`, not `>= 2000`. The
+smallest retained count is therefore 2,001. Frame identity and the audited
+count are stored in:
+
+```text
+/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/selections/au_bipyramids_30_100_good_photons_gt2000.parquet
+```
+
+The fresh workflow label is
+`au_bipyramids_30_100_gt2000_det_v3_r0_350_array`. It uses the same v3
+detector, `0–350` radial selection, 367 likelihood orientations, three CLCC
+generations, and 15,000-pattern local neighbourhoods:
+
+```bash
+selection=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/selections/au_bipyramids_30_100_good_photons_gt2000.parquet
+label=au_bipyramids_30_100_gt2000_det_v3_r0_350_array
+
+uv run spb-clcc-prepare --config configs/current.toml \
+  --selected-hits "$selection" --label "$label" \
+  --datasets 32 --models-per-job 8 --iterations 80 --seed 333 \
+  --minimum-detector-radius 0 --maximum-detector-radius 350
+
+uv run spb-clcc-array "$label" --config configs/current.toml \
+  --generations 3 --datasets 128 --patterns-per-dataset 15000 \
+  --models-per-task 4 --reconstruction-iterations 80 \
+  --sigma 0.5 --seed 333 \
+  --minimum-detector-radius 0 --maximum-detector-radius 350 \
+  --inplane-rotations 367 --likelihood-beta 1
+
+manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/$label/dependency_jobs.yaml
+uv run jh project from-config "$manifest" - run --nodry
+```
+
+The 2026-07-20 submission is recorded in `log/project/23667832.json`:
+
+| Generation | Reconstruction | Validation | Likelihood | CLCC |
+| --- | ---: | ---: | ---: | ---: |
+| `iter0000` | `23667832[0-31]` | `23667833` | `23667834[0-31]` | `23667835` |
+| `iter0001` | `23667837[0-127]` | `23667838` | `23667839[0-31]` | `23667840` |
+| `iter0002` | `23667842[0-127]` | `23667843` | `23667844[0-31]` | `23667845` |
+
+Jobs `23667836` and `23667841` prepare the later-iteration pattern
+neighbourhoods.
+
 The resulting dependency chain is:
 
 ```text
