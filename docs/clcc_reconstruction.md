@@ -235,6 +235,18 @@ manifest=/gpfs/exfel/u/scratch/SPB/202601/p010572/reconstruction/clcc_emc2d/au_b
 uv run jh project from-config "$manifest" - run --nodry
 ```
 
+The 2026-07-20 submission is recorded by JobHelper in
+`log/project/23666988.json`:
+
+| Generation | Reconstruction | Validation | Likelihood | CLCC |
+| --- | ---: | ---: | ---: | ---: |
+| `iter0000` | `23666988[0-31]` | `23666989` | `23666990[0-31]` | `23666991` |
+| `iter0001` | `23666993[0-127]` | `23666994` | `23666995[0-31]` | `23666996` |
+| `iter0002` | `23666998[0-127]` | `23666999` | `23667000[0-31]` | `23667001` |
+
+Jobs `23666992` and `23666997` prepare the iteration-1 and iteration-2
+t-SNE-neighbourhood pattern selections, respectively.
+
 The resulting dependency chain is:
 
 ```text
