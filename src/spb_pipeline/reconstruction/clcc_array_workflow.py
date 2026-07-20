@@ -23,7 +23,10 @@ from spb_pipeline.reconstruction.clcc_emc2d import (
     ModelRange,
     PatternSelection,
 )
-from spb_pipeline.reconstruction.clcc_workflow import GPU_PREAMBLE
+from spb_pipeline.reconstruction.clcc_workflow import (
+    GPU_PREAMBLE,
+    _detector_for_binning,
+)
 
 
 def _shell_script(command: str) -> str:
@@ -93,6 +96,7 @@ def _reconstruction_tasks(
     seed: int,
     minimum_detector_radius: float,
     maximum_detector_radius: float,
+    binning: int,
 ) -> list[dict]:
     model_ids = count()
     tasks = []
@@ -101,13 +105,11 @@ def _reconstruction_tasks(
         args = EMC2DArgs(
             detector_fn=str(detector_file),
             pattern_fn=LocalEMCHitIndices(
-                emc_dir=str(emc_dir / "bin4"),
-                bin=4,
+                emc_dir=str(emc_dir if binning == 1 else emc_dir / "bin4"),
+                bin=binning,
                 patterns=PatternSelection(frame_ids_fn=str(pattern_path.resolve())),
             ),
-            output_fn=str(
-                model_dir / f"{min(models):05d}_{max(models):05d}.parquet"
-            ),
+            output_fn=str(model_dir / f"{min(models):05d}_{max(models):05d}.parquet"),
             num_iterations=reconstruction_iterations,
             models=models,
             num_single=0,
@@ -135,6 +137,7 @@ def _likelihood_tasks(
     inplane_rotations: int,
     beta: float,
     parquet_compression_level: int,
+    binning: int,
 ) -> list[dict]:
     validated_model_dir = iteration_dir / "models_validated"
     output_dir = iteration_dir / "loglikeli"
@@ -144,8 +147,8 @@ def _likelihood_tasks(
         args = LogLikeliArgs(
             detector_fn=str(detector_file),
             pattern_fn=LocalEMCHitIndices(
-                emc_dir=str(emc_dir / "bin4"),
-                bin=4,
+                emc_dir=str(emc_dir if binning == 1 else emc_dir / "bin4"),
+                bin=binning,
                 patterns=PatternSelection(frame_ids_fn=str(chunk.resolve())),
             ),
             output_fn=str(
@@ -185,6 +188,7 @@ def build_dependency_graph(
     likelihood_beta: float = 1.0,
     parquet_compression_level: int = 9,
     output: Path | None = None,
+    binning: int = 4,
 ) -> Path:
     """Write a complete array/dependency manifest without submitting it."""
     if generations < 1:
@@ -193,8 +197,7 @@ def build_dependency_graph(
         raise ValueError("datasets and models_per_task must be at least 1")
     config_path = Path(config_path).resolve()
     config = load_config(config_path)
-    if config.reconstruction_detector_file is None:
-        raise ValueError("Configure a bin4 reconstruction_detector_file")
+    detector_file = _detector_for_binning(config, binning)
     workdir = config.reconstruction_dir / "clcc_emc2d" / label
     initial_manifest = workdir / "iter0000" / "jobs.yaml"
     if not initial_manifest.is_file():
@@ -207,8 +210,7 @@ def build_dependency_graph(
 
     initial = yaml.safe_load(initial_manifest.read_text(encoding="utf-8"))["jobs"]
     initial_tasks = [
-        {"command": job["command"], "config": job["config"]}
-        for job in initial.values()
+        {"command": job["command"], "config": job["config"]} for job in initial.values()
     ]
     if not initial_tasks:
         raise ValueError(f"No reconstruction tasks in {initial_manifest}")
@@ -224,6 +226,14 @@ def build_dependency_graph(
         raise ValueError(
             f"Iteration-0 reconstruction uses radial cutoffs {initial_cutoffs}, "
             f"but the dependency graph requested {requested_cutoffs}"
+        )
+    initial_binnings = {
+        task["config"].get("pattern_fn", {}).get("bin", 4) for task in initial_tasks
+    }
+    if initial_binnings != {binning}:
+        raise ValueError(
+            f"Iteration-0 reconstruction uses binning {initial_binnings}, "
+            f"but the dependency graph requested bin{binning}"
         )
 
     jobs: dict[str, dict] = {}
@@ -249,6 +259,7 @@ def build_dependency_graph(
                 f"--sigma {sigma} --seed {seed + iteration * 1009} "
                 f"--minimum-detector-radius {minimum_detector_radius} "
                 f"--maximum-detector-radius {maximum_detector_radius}"
+                f" --bin {binning}"
             )
             jobs[prepare_name] = {
                 "command": "shell",
@@ -260,7 +271,7 @@ def build_dependency_graph(
                 for index in range(datasets)
             ]
             reconstruction_tasks = _reconstruction_tasks(
-                config.reconstruction_detector_file,
+                detector_file,
                 config.emc_dir,
                 pattern_paths,
                 iteration_dir / "models",
@@ -269,6 +280,7 @@ def build_dependency_graph(
                 seed + iteration * 1009,
                 minimum_detector_radius,
                 maximum_detector_radius,
+                binning,
             )
             reconstruction_dependencies = [prepare_name]
             expected_models = datasets * models_per_task
@@ -286,6 +298,7 @@ def build_dependency_graph(
             f"--inplane-rotations {inplane_rotations} "
             f"--beta {likelihood_beta} "
             f"--parquet-compression-level {parquet_compression_level}"
+            f" --bin {binning}"
         )
         jobs[validate_name] = {
             "command": "shell",
@@ -295,7 +308,7 @@ def build_dependency_graph(
 
         likelihood_name = f"{prefix}_likelihood"
         likelihood_tasks = _likelihood_tasks(
-            config.reconstruction_detector_file,
+            detector_file,
             config.emc_dir,
             frame_chunks,
             iteration_dir,
@@ -305,6 +318,7 @@ def build_dependency_graph(
             inplane_rotations,
             likelihood_beta,
             parquet_compression_level,
+            binning,
         )
         jobs[likelihood_name] = _array_job(likelihood_tasks, [validate_name])
 
@@ -317,9 +331,7 @@ def build_dependency_graph(
         jobs[clcc_name] = {
             "command": "shell",
             "config": {"sh": _shell_script(clcc_command)},
-            "job_preamble": _gpu_preamble(
-                [likelihood_name], time="04:00:00"
-            ),
+            "job_preamble": _gpu_preamble([likelihood_name], time="04:00:00"),
         }
 
     output = output or workdir / "dependency_jobs.yaml"
@@ -349,6 +361,7 @@ def main() -> None:
     parser.add_argument("--likelihood-beta", type=float, default=1.0)
     parser.add_argument("--parquet-compression-level", type=int, default=9)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--bin", dest="binning", type=int, choices=(1, 4), default=4)
     args = parser.parse_args()
     build_dependency_graph(
         args.config,
@@ -366,6 +379,7 @@ def main() -> None:
         args.likelihood_beta,
         args.parquet_compression_level,
         args.output,
+        args.binning,
     )
 
 

@@ -31,10 +31,12 @@ def test_dependency_graph_uses_arrays_and_afterok_dependencies(tmp_path, monkeyp
         "load_config",
         lambda _: SimpleNamespace(
             reconstruction_dir=reconstruction_dir,
+            detector_file=tmp_path / "detector-bin1.h5",
             reconstruction_detector_file=tmp_path / "detector.h5",
             emc_dir=tmp_path / "emc",
         ),
     )
+    (tmp_path / "detector.h5").touch()
 
     output = workflow.build_dependency_graph(
         tmp_path / "config.toml",
@@ -66,9 +68,7 @@ def test_dependency_graph_uses_arrays_and_afterok_dependencies(tmp_path, monkeyp
         "afterok": ["iter0001_likelihood"]
     }
     assert jobs["iter0001_clcc"]["job_preamble"]["partition"] == "upex,allgpu"
-    assert jobs["iter0001_clcc"]["job_preamble"]["constraint"] == (
-        "GPU,A100|V100|P100"
-    )
+    assert jobs["iter0001_clcc"]["job_preamble"]["constraint"] == ("GPU,A100|V100|P100")
 
 
 def test_array_preamble_rejects_an_empty_array():
@@ -78,3 +78,48 @@ def test_array_preamble_rejects_an_empty_array():
         assert "at least one" in str(error)
     else:
         raise AssertionError("An empty Slurm array must be rejected")
+
+
+def test_dependency_graph_propagates_bin1(tmp_path, monkeypatch):
+    reconstruction_dir = tmp_path / "reconstruction"
+    workdir = reconstruction_dir / "clcc_emc2d" / "bin1"
+    (workdir / "iter0000").mkdir(parents=True)
+    (workdir / "chunks").mkdir()
+    (workdir / "chunks" / "chunk_000.parquet").touch()
+    initial = {
+        "command": "spb_pipeline.reconstruction.clcc_emc2d.EMC2DArgs",
+        "config": {
+            "models": [0],
+            "minimum_detector_radius": 10.0,
+            "maximum_detector_radius": 350.0,
+            "pattern_fn": {"bin": 1},
+        },
+    }
+    (workdir / "iter0000" / "jobs.yaml").write_text(
+        yaml.safe_dump({"jobs": {"emc2d_000": initial}}), encoding="utf-8"
+    )
+    detector = tmp_path / "detector-bin1.h5"
+    detector.touch()
+    monkeypatch.setattr(
+        workflow,
+        "load_config",
+        lambda _: SimpleNamespace(
+            reconstruction_dir=reconstruction_dir,
+            detector_file=detector,
+            reconstruction_detector_file=tmp_path / "detector-bin4.h5",
+            emc_dir=tmp_path / "emc",
+        ),
+    )
+
+    output = workflow.build_dependency_graph(
+        tmp_path / "config.toml",
+        "bin1",
+        generations=1,
+        minimum_detector_radius=10.0,
+        maximum_detector_radius=350.0,
+        binning=1,
+    )
+    jobs = yaml.safe_load(output.read_text(encoding="utf-8"))["jobs"]
+    task = jobs["iter0000_likelihood"]["config"]["jobs"][0]["config"]
+    assert task["detector_fn"] == str(detector)
+    assert task["pattern_fn"]["bin"] == 1

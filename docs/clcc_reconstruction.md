@@ -199,6 +199,15 @@ uv run jh project from-config "$manifest" - run \
   --reruns=iter0002_clcc --run_following=false --nodry
 ```
 
+### Native-resolution bin1 runs
+
+Both `spb-clcc-prepare` and `spb-clcc-array` accept `--bin 1` or `--bin 4`.
+Bin1 selects the unbinned EMC files and `detector_file`; bin4 selects the
+`emc/bin4` files and `reconstruction_detector_file`. Pass the same binning to
+both commands. Radial cutoffs use detector-pixel coordinates, so multiply
+bin4 cutoffs by four when the intention is to preserve the same physical
+detector region at bin1.
+
 The expanded-support rerun uses label
 `au_bipyramids_30_100_det_v3_r0_350_array`. Its likelihood parameters were
 chosen from 5,000 reproducibly sampled hit patterns and the v3 bin4 detector:

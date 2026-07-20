@@ -41,6 +41,23 @@ GPU_PREAMBLE = {
     "dependency": ["START"],
 }
 
+
+def _detector_for_binning(config, binning: int) -> Path:
+    """Return the detector geometry matching the requested EMC binning."""
+    if binning == 1:
+        detector = config.detector_file
+    elif binning == 4:
+        detector = config.reconstruction_detector_file
+    else:
+        raise ValueError(f"Unsupported EMC binning {binning}; choose 1 or 4")
+    if detector is None:
+        raise ValueError(f"No detector file is configured for bin{binning}")
+    detector = Path(detector)
+    if not detector.is_file():
+        raise FileNotFoundError(detector)
+    return detector
+
+
 # A valid reconstructed intensity should cover most of its circular reciprocal-
 # space support.  Testing coverage inside the model disk makes the quality gate
 # independent of detector distance and output-array dimensions; the former
@@ -97,10 +114,10 @@ def prepare_initial(
     seed: int,
     minimum_detector_radius: float = 15.0,
     maximum_detector_radius: float = 250.0,
+    binning: int = 4,
 ) -> Path:
     config = load_config(config_path)
-    if config.reconstruction_detector_file is None:
-        raise ValueError("Configure a bin4 reconstruction_detector_file")
+    detector_file = _detector_for_binning(config, binning)
     database_path = config.emc_dir / "db.parquet"
     if not database_path.is_file():
         raise FileNotFoundError(f"Build the EMC database first: {database_path}")
@@ -161,10 +178,12 @@ def prepare_initial(
     for job_index, chunk_path in enumerate(chunk_paths):
         models = [next(model_ids) for _ in range(models_per_job)]
         args = EMC2DArgs(
-            detector_fn=str(config.reconstruction_detector_file),
+            detector_fn=str(detector_file),
             pattern_fn=LocalEMCHitIndices(
-                emc_dir=str(config.emc_dir / "bin4"),
-                bin=4,
+                emc_dir=str(
+                    config.emc_dir if binning == 1 else config.emc_dir / "bin4"
+                ),
+                bin=binning,
                 patterns=PatternSelection(frame_ids_fn=str(chunk_path)),
             ),
             output_fn=str(models_dir / f"{min(models):05d}_{max(models):05d}.parquet"),
@@ -190,7 +209,8 @@ def prepare_initial(
                 "selection_source": selection_source,
                 "runs": runs,
                 "patterns": frames.height,
-                "detector": str(config.reconstruction_detector_file),
+                "detector": str(detector_file),
+                "binning": binning,
                 "datasets": datasets,
                 "models_per_job": models_per_job,
                 "iterations": iterations,
@@ -216,11 +236,11 @@ def prepare_likelihood(
     inplane_rotations: int = 367,
     beta: float = 1.0,
     parquet_compression_level: int = 9,
+    binning: int = 4,
 ) -> Path:
     """Score all selected frames against one iteration's reconstructed models."""
     config = load_config(config_path)
-    if config.reconstruction_detector_file is None:
-        raise ValueError("Configure a bin4 reconstruction_detector_file")
+    detector_file = _detector_for_binning(config, binning)
     workdir = config.reconstruction_dir / "clcc_emc2d" / label
     iteration_dir = workdir / f"iter{iteration:04d}"
     model_paths = sorted((iteration_dir / "models").glob("*.parquet"))
@@ -273,10 +293,12 @@ def prepare_likelihood(
     model_range = ModelRange(start=min(model_ids), end=max(model_ids) + 1)
     for chunk in chunks:
         args = LogLikeliArgs(
-            detector_fn=str(config.reconstruction_detector_file),
+            detector_fn=str(detector_file),
             pattern_fn=LocalEMCHitIndices(
-                emc_dir=str(config.emc_dir / "bin4"),
-                bin=4,
+                emc_dir=str(
+                    config.emc_dir if binning == 1 else config.emc_dir / "bin4"
+                ),
+                bin=binning,
                 patterns=PatternSelection(frame_ids_fn=str(chunk.resolve())),
             ),
             output_fn=str(
@@ -418,6 +440,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=333)
     parser.add_argument("--minimum-detector-radius", type=float, default=15.0)
     parser.add_argument("--maximum-detector-radius", type=float, default=250.0)
+    parser.add_argument("--bin", dest="binning", type=int, choices=(1, 4), default=4)
     args = parser.parse_args()
     prepare_initial(
         args.config,
@@ -431,6 +454,7 @@ def main() -> None:
         args.seed,
         args.minimum_detector_radius,
         args.maximum_detector_radius,
+        args.binning,
     )
 
 
@@ -444,6 +468,7 @@ def main_likelihood() -> None:
     parser.add_argument("--inplane-rotations", type=int, default=367)
     parser.add_argument("--beta", type=float, default=1.0)
     parser.add_argument("--parquet-compression-level", type=int, default=9)
+    parser.add_argument("--bin", dest="binning", type=int, choices=(1, 4), default=4)
     args = parser.parse_args()
     prepare_likelihood(
         args.config,
@@ -454,6 +479,7 @@ def main_likelihood() -> None:
         args.inplane_rotations,
         args.beta,
         args.parquet_compression_level,
+        args.binning,
     )
 
 
