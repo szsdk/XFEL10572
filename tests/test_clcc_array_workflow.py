@@ -65,6 +65,10 @@ def test_dependency_graph_uses_arrays_and_afterok_dependencies(tmp_path, monkeyp
     assert jobs["iter0001_clcc"]["job_preamble"]["dependency"] == {
         "afterok": ["iter0001_likelihood"]
     }
+    assert jobs["iter0001_clcc"]["job_preamble"]["partition"] == "upex,allgpu"
+    assert jobs["iter0001_clcc"]["job_preamble"]["constraint"] == (
+        "GPU,A100|V100|P100"
+    )
 
 
 def test_array_preamble_rejects_an_empty_array():

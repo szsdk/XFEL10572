@@ -59,6 +59,15 @@ def _array_preamble(size: int, dependencies: list[str]) -> dict:
     return preamble
 
 
+def _gpu_preamble(dependencies: list[str], *, time: str = "02:00:00") -> dict:
+    """Return a non-array GPU preamble for CuPy aggregation stages."""
+    preamble = dict(GPU_PREAMBLE)
+    preamble["output"] = "log/slurm/%j.out"
+    preamble["time"] = time
+    preamble["dependency"] = {"afterok": dependencies}
+    return preamble
+
+
 def _nested_job(command: str, args: Any) -> dict:
     return {
         "command": command,
@@ -308,7 +317,9 @@ def build_dependency_graph(
         jobs[clcc_name] = {
             "command": "shell",
             "config": {"sh": _shell_script(clcc_command)},
-            "job_preamble": _cpu_preamble([likelihood_name], time="04:00:00"),
+            "job_preamble": _gpu_preamble(
+                [likelihood_name], time="04:00:00"
+            ),
         }
 
     output = output or workdir / "dependency_jobs.yaml"

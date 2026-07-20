@@ -188,6 +188,17 @@ Every edge is an `afterok` dependency, so JobHelper submits the entire graph in
 one command and Slurm advances it only after the preceding job or complete
 array succeeds.
 
+CLCC aggregation calls CuPy and therefore must run on a GPU node. The array
+workflow applies the `upex,allgpu` partition and `GPU,A100|V100|P100`
+constraint to this non-array stage as well as to reconstruction and likelihood
+workers. To recover only a failed CLCC stage while retaining its completed
+likelihood chunks, regenerate the manifest with `spb-clcc-array` and run:
+
+```bash
+uv run jh project from-config "$manifest" - run \
+  --reruns=iter0002_clcc --run_following=false --nodry
+```
+
 The expanded-support rerun uses label
 `au_bipyramids_30_100_det_v3_r0_350_array`. Its likelihood parameters were
 chosen from 5,000 reproducibly sampled hit patterns and the v3 bin4 detector:
