@@ -14,6 +14,7 @@ src/spb_pipeline/
 ├── preprocessing/     calibration, masking, filtering, hit selection
 ├── visualization/     reusable plotting and viewer support
 ├── reconstruction/    EMC and other reconstruction workflows
+├── clcc_emc2d/        iterative 2D EMC/CLCC workers and Slurm orchestration
 ├── fitting/           model fitting and parameter estimation
 └── analysis/          downstream scientific analysis
 apps/                   directly executable Marimo applications

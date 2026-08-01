@@ -29,9 +29,11 @@ configuration
   scheduled pump-laser state.
 - `preprocessing` builds Parquet metadata, optional event diagnostics, and
   full-resolution/bin4 sparse EMC files.
-- `reconstruction` provides detector transformations, NeoEMC, and the imported
-  iterative EMC/CLCC workflow. The global EMC index and random-access pattern
-  API belong to `db`; `reconstruction.database` is only a compatibility shim.
+- `reconstruction` provides the general detector transformations and NeoEMC
+  tools. The global EMC index and random-access pattern API belong to `db`;
+  `reconstruction.database` is only a compatibility shim.
+- `clcc_emc2d` owns the complete iterative 2D EMC/CLCC domain: worker argument
+  models, GPU kernels, likelihood aggregation, and JobHelper orchestration.
 - `geometry` is independent of fitting and user interfaces. It owns reusable
   mesh/tetrahedron construction and topology caching.
 - `fitting` adapts geometry to `mc_spi`, prepares MCMC chunks, and decodes
@@ -78,10 +80,11 @@ decision.
    Moving wavelength into `PipelineConfig` is desirable for future beamtimes,
    but it changes serialized models and provenance and needs an explicit
    migration plan.
-3. **CLCC compatibility layer.** `reconstruction.clcc_emc2d` retains legacy
-   classes and a historical local-path default so old JobHelper payloads can
-   still deserialize. Remove them only after auditing saved manifests. HTTP
-   fetching is disabled; no credential is kept as a runtime default.
+3. **CLCC compatibility layer.** The canonical package is now
+   `spb_pipeline.clcc_emc2d`. Thin modules below `reconstruction` retain the old
+   import paths so saved JobHelper payloads can still deserialize. Remove them
+   only after auditing saved manifests. HTTP fetching is disabled; no
+   credential is kept as a runtime default.
 4. **Transactional output consistency.** Core VDS, metadata, EMC, database,
    detector, checkpoint, JSON-state, and standard manifest writes are atomic.
    Some fitting/CLCC preparation files are still direct writes because their

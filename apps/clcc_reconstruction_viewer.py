@@ -1,3 +1,12 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = [
+#     "marimo>=0.23.14",
+#     "matplotlib==3.11.1",
+#     "numpy==2.5.1",
+#     "polars==1.43.0",
+# ]
+# ///
 """Interactive viewer for CLCC-guided 2D EMC reconstructions.
 
 Run directly with ``uv run apps/clcc_reconstruction_viewer.py`` or open it in
@@ -22,12 +31,16 @@ with app.setup:
     from spb_pipeline.db import open_databases
 
     CONFIG_PATH = Path(__file__).parents[1] / "configs" / "current.toml"
-    WORKFLOW_LABEL = "au_bipyramids_30_100_det_v3_realspace"
-
-
-@app.cell
-def _():
-    return
+    # WORKFLOW_LABEL = "au_bipyramids_30_100_det_v3_realspace"
+    # WORKFLOW_LABEL = "au_bipyramids_30_100_gt1500_det_v3_r10_350_p5000_array"
+    # WORKFLOW_LABEL = "au_bipyramids_selected_det_v2"
+    # WORKFLOW_LABEL = "au_bipyramids_30_100_det_v3_r0_350_array"
+    # WORKFLOW_LABEL = "au_bipyramids_30_100_gt1500_det_v3_bin1_r40_1400"
+    # WORKFLOW_LABEL = "au_bipyramids_30_100_gt1500_det_v3_bin1_r40_700_p5000_array"
+    # WORKFLOW_LABEL = "au_bipyramids_selected_hits_det_v3_bin1_r40_700_p5000_array"
+    # WORKFLOW_LABEL = "au_bipyramids_30_100_gt1500_det_v3_bin4_r40_400_p5000_array"
+    WORKFLOW_LABEL = 'au_bipyramids_30_100_gt1500_det_v3_bin4_r40_400_p8000_g5_array'
+    # WORKFLOW_LABEL = 'au_bipyramids_30_100_full_det_v3_bin4_r40_400_p8000_g5_array'
 
 
 @app.cell
@@ -122,7 +135,7 @@ def _(model_tsne):
     return (tsne_selection,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(model_ids, model_tsne, tsne_selection):
     mask = tsne_selection.value.get_mask(model_tsne[:, 0], model_tsne[:, 1])
     selected_model_ids = np.asarray(model_ids)[mask].tolist()
@@ -146,7 +159,7 @@ def _(models, selected_model_picker):
         pl.col("model_id") == selected_model_picker.value
     )["model"][0].to_numpy()
     fig_selected, ax_selected = plt.subplots()
-    ax_selected.imshow(selected_model**0.2, vmax=1, origin="lower")
+    ax_selected.imshow(selected_model**0.2, vmax=1.8, vmin=0.2, origin="lower")
     ax_selected.set_title(f"Selected model {selected_model_picker.value}")
     fig_selected
     return
@@ -191,11 +204,6 @@ def _(config, frames_in_models, random_frame):
         title=f"Frame {frame_id}",
     )
     mo.vstack([fig_frame, frame.with_columns(pl.col("hit_id").cast(str))])
-    return
-
-
-@app.cell
-def _():
     return
 
 

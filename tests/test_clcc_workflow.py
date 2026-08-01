@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from spb_pipeline.reconstruction.clcc_workflow import _valid_reconstructed_models
+from spb_pipeline.clcc_emc2d.workflow import _valid_reconstructed_models
 
 
 def test_model_quality_ignores_structural_corner_zeros():

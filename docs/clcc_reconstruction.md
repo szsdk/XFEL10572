@@ -5,7 +5,7 @@ This is the reusable p010572 adaptation of the p010482 runtime:
 `/gpfs/exfel/u/scratch/SPB/202601/p010482/szsdk/xfel10482/szsdk/runtime/clcc_kcsa_s3_50ms`
 
 The reference is read-only. Its CUDA EMC, likelihood, and common-line code was
-copied into `spb_pipeline.reconstruction.clcc_emc2d`. Proposal paths, frame
+maintained in `spb_pipeline.clcc_emc2d`. Proposal paths, frame
 selection, the EMC database, and JobHelper manifests are now generated from
 configuration instead of being hard-coded.
 
@@ -145,6 +145,34 @@ uv run jh project from-config "$manifest" - run --nodry
 
 The manifest contains 32 likelihood jobs and one CLCC job with an `afterok`
 dependency on all scorers.
+
+Each likelihood worker now preserves the best sampled in-plane orientation for
+every pattern/model pair. The iteration-level `max_loglikeli.parquet` keeps the
+orientation and other diagnostics from the winning model row:
+
+| Column | Meaning |
+| --- | --- |
+| `hit_id` | Stable input-frame identifier |
+| `model_id` | Model with the greatest marginal likelihood |
+| `loglikeli` | Marginal model log likelihood (log-sum-exp over orientations) |
+| `inplane_orientation_id` | Best NeoEMC in-plane quaternion index, zero based |
+| `inplane_orientation_count` | Number of uniformly sampled orientations |
+| `inplane_orientation_rad`, `inplane_orientation_deg` | Angle `2π × id / count`, in NeoEMC's model-to-pattern rotation convention, modulo one turn |
+| `orientation_loglikeli` | Log likelihood at the single best orientation |
+| `orientation_loglikeli_gap` | Marginal likelihood minus best-orientation likelihood; a larger value indicates likelihood spread over more sampled angles |
+| `likelihood_beta` | Tempering beta used during likelihood evaluation |
+| `fluence_scale` | Per-pattern fluence scale fitted for the winning model |
+| `photon_count` | Good-pixel photon count used by the likelihood calculation |
+| `second_model_id`, `second_loglikeli` | Runner-up model and its marginal likelihood |
+| `model_loglikeli_gap` | Best minus runner-up marginal likelihood; a larger value indicates a less ambiguous model assignment |
+| `models_evaluated` | Number of distinct candidate models scored for the pattern |
+
+The same numeric assignment fields are copied into `loglikeli/cl.h5` for
+consumers that already read that file. Angles refer to the discrete sampled
+grid, not a continuous orientation refinement. Existing likelihood Parquets
+created before this schema change can still be aggregated, but their discarded
+orientations cannot be recovered: rerun the likelihood stage to populate the
+new columns.
 
 After this stage, `loglikeli/cl.h5` contains:
 

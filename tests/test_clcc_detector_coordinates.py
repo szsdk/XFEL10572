@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from spb_pipeline.reconstruction.clcc_emc2d import (
+from spb_pipeline.clcc_emc2d import (
     DETECTOR_PIXEL_SPACE,
     EMC2DArgs,
     LogLikeliArgs,
@@ -47,7 +47,7 @@ def test_clcc_stages_share_real_space_detector_coordinates():
     detectors = [(object(), object()), (object(), object())]
 
     with patch(
-        "spb_pipeline.reconstruction.clcc_emc2d.ef.get_2ddet"
+        "spb_pipeline.clcc_emc2d.ef.get_2ddet"
     ) as get_2ddet:
         result = convert_detectors_to_2d(detectors)
 

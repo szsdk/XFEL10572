@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import yaml
 
-from spb_pipeline.reconstruction import clcc_array_workflow as workflow
+from spb_pipeline.clcc_emc2d import array_workflow as workflow
 
 
 def test_dependency_graph_uses_arrays_and_afterok_dependencies(tmp_path, monkeypatch):
@@ -13,7 +13,7 @@ def test_dependency_graph_uses_arrays_and_afterok_dependencies(tmp_path, monkeyp
     (workdir / "chunks" / "chunk_000.parquet").touch()
     initial_jobs = {
         f"emc2d_{index}": {
-            "command": "spb_pipeline.reconstruction.clcc_emc2d.EMC2DArgs",
+            "command": "spb_pipeline.clcc_emc2d.EMC2DArgs",
             "config": {
                 "models": [index * 2, index * 2 + 1],
                 "minimum_detector_radius": 0.0,
@@ -87,7 +87,7 @@ def test_dependency_graph_propagates_bin1(tmp_path, monkeypatch):
     (workdir / "chunks").mkdir()
     (workdir / "chunks" / "chunk_000.parquet").touch()
     initial = {
-        "command": "spb_pipeline.reconstruction.clcc_emc2d.EMC2DArgs",
+        "command": "spb_pipeline.clcc_emc2d.EMC2DArgs",
         "config": {
             "models": [0],
             "minimum_detector_radius": 10.0,
