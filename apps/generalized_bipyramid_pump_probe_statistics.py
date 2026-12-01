@@ -16,8 +16,11 @@ with app.setup(hide_code=True):
 
     from spb_pipeline.analysis.pump_probe import (
         PARAMETERS,
+        add_good_photon_counts,
+        bright_fraction_coverage,
         condition_coverage,
         enrich_fits,
+        select_bright_patterns,
         summarize_condition_effects,
         summarize_run_states,
         within_run_effects,
@@ -32,7 +35,8 @@ with app.setup(hide_code=True):
     )
     DEFAULT_METADATA_DIR = PIPELINE_CONFIG.metadata_dir
     DEFAULT_RUN_DATABASE = PIPELINE_CONFIG.run_database_path
-    DEFAULT_OUTPUT_DIR = DEFAULT_WORKDIR / "pump_probe_statistics"
+    DEFAULT_OUTPUT_DIR = DEFAULT_WORKDIR / "pump_probe_bright_statistics"
+    DEFAULT_MIN_GOOD_PHOTONS = 4000
     CORE_PARAMETERS = (
         "length_nm",
         "diameter_nm",
@@ -166,12 +170,30 @@ def condition_distribution_figure(
     return figure
 
 
+@app.function(hide_code=True)
+def brightness_figure(data: pl.DataFrame, threshold: int):
+    counts = data["good_photon_count"].to_numpy()
+    upper = float(np.quantile(counts, 0.99))
+    bins = np.geomspace(max(1, int(counts.min())), upper, 80)
+    figure, axis = plt.subplots(figsize=(9, 4.5), constrained_layout=True)
+    axis.hist(counts, bins=bins, color="#2878b5", alpha=0.85)
+    axis.axvline(threshold, color="#d64f3f", linewidth=2,
+                 label=f"bright: > {threshold:,} good-pixel photons")
+    axis.set(xscale="log", yscale="log", xlabel="Good-pixel photon count",
+             ylabel="selected fitted frames", title="Brightness selection")
+    axis.legend(frameon=False)
+    axis.grid(alpha=0.2)
+    return figure
+
+
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
-    # Generalized bipyramid MCMC: pump-state and delay analysis
+    # Bright generalized-bipyramid fits: pump-state and delay analysis
 
-    This analysis joins each selected MCMC fit to the authoritative pulse-level
+    This analysis counts photons only on pixels marked `GOOD` in the v3 bin4
+    detector and retains bright patterns above a reviewable threshold. It then
+    joins each retained MCMC fit to the authoritative pulse-level
     `pump_laser_on` label in its VDS metadata and to typed delay and fluence
     columns from the centralized run/sample Parquet database.
 
@@ -179,7 +201,9 @@ def _():
     on scheduled pump-on pulses minus the median on pump-off pulses. This keeps
     sample, delay, fluence, acquisition period, and most run-level conditions
     fixed. Each run—not each diffraction frame—is treated as the independent
-    unit. Frame-level histograms are included only as diagnostics.
+    unit. Frame-level histograms are included only as diagnostics. The default
+    strict threshold, `good_photon_count > 4000`, follows the prior beamtime's
+    fitting-statistics convention.
 
     These are scheduled laser states. They do not prove pulse delivery at the
     sample, and associations in a hit-selected/fitted subset are not by
@@ -195,10 +219,12 @@ def _():
     def cli(
         workdir=str(DEFAULT_WORKDIR), metadata_dir=str(DEFAULT_METADATA_DIR),
         run_database=str(DEFAULT_RUN_DATABASE), output_dir=None,
+        min_good_photon_count=DEFAULT_MIN_GOOD_PHOTONS,
     ):
         return dict(
             workdir=workdir, metadata_dir=metadata_dir, run_database=run_database,
-            output_dir=output_dir or str(Path(workdir) / "pump_probe_statistics"),
+            output_dir=output_dir or str(Path(workdir) / "pump_probe_bright_statistics"),
+            min_good_photon_count=min_good_photon_count,
         )
 
     cli_config = fire.Fire(cli) if app_mode == "script" else None
@@ -212,13 +238,17 @@ def _(app_mode):
     run_database_ui = mo.ui.text(
         value=str(DEFAULT_RUN_DATABASE), label="run sample database", full_width=True
     )
+    brightness_ui = mo.ui.number(
+        start=0, stop=1_000_000, step=100, value=DEFAULT_MIN_GOOD_PHOTONS,
+        label="minimum GOOD-pixel photon count (strict >)",
+    )
     load_ui = mo.ui.run_button(label="Load pump–probe analysis")
-    mo.vstack((workdir_ui, metadata_ui, run_database_ui, load_ui)) if app_mode != "script" else None
-    return load_ui, metadata_ui, run_database_ui, workdir_ui
+    mo.vstack((workdir_ui, metadata_ui, run_database_ui, brightness_ui, load_ui)) if app_mode != "script" else None
+    return brightness_ui, load_ui, metadata_ui, run_database_ui, workdir_ui
 
 
 @app.cell
-def _(app_mode, cli_config, load_ui, metadata_ui, run_database_ui, workdir_ui):
+def _(app_mode, brightness_ui, cli_config, load_ui, metadata_ui, run_database_ui, workdir_ui):
     if app_mode == "script":
         config = cli_config
     else:
@@ -226,6 +256,7 @@ def _(app_mode, cli_config, load_ui, metadata_ui, run_database_ui, workdir_ui):
         config = dict(
             workdir=workdir_ui.value, metadata_dir=metadata_ui.value,
             run_database=run_database_ui.value, output_dir=str(DEFAULT_OUTPUT_DIR),
+            min_good_photon_count=int(brightness_ui.value),
         )
     return (config,)
 
@@ -239,40 +270,57 @@ def _(config):
         raise FileNotFoundError(
             f"Run generalized_bipyramid_parameter_statistics.py first: {selected_path}"
         )
-    selected_fits = pl.read_parquet(selected_path)
+    selected_fits = add_good_photon_counts(
+        pl.read_parquet(selected_path), PIPELINE_CONFIG
+    )
     chunk_audit = pl.read_csv(chunk_audit_path)
-    enriched, join_audit = enrich_fits(
+    all_enriched, join_audit = enrich_fits(
         selected_fits,
         Path(config["metadata_dir"]),
         Path(config["run_database"]),
     )
+    threshold = int(config["min_good_photon_count"])
+    enriched, brightness_audit = select_bright_patterns(all_enriched, threshold)
+    brightness_coverage = bright_fraction_coverage(all_enriched, threshold)
     run_states = summarize_run_states(enriched)
     run_effects = within_run_effects(run_states)
     condition_effects = summarize_condition_effects(run_effects)
     coverage = condition_coverage(enriched)
     return (
-        chunk_audit, condition_effects, coverage, enriched, join_audit,
-        run_effects, run_states, workdir,
+        all_enriched, brightness_audit, brightness_coverage, chunk_audit,
+        condition_effects, coverage, enriched, join_audit, run_effects,
+        run_states, threshold, workdir,
     )
 
 
 @app.cell(hide_code=True)
-def _(chunk_audit, coverage, enriched, join_audit, run_effects):
+def _(brightness_audit, brightness_coverage, chunk_audit, coverage, enriched, join_audit, run_effects, threshold):
     complete = chunk_audit.filter(pl.col("status") == "complete").height
     total = chunk_audit.height
     unknown = enriched.filter(pl.col("pump_laser_on").is_null()).height
     mo.vstack(
         (
             mo.callout(
-                f"MCMC chunks complete: **{complete}/{total}**. Joined **{enriched.height:,}** "
-                f"selected fits; **{unknown:,}** have unknown laser state and are excluded "
+                f"MCMC chunks complete: **{complete}/{total}**. Retained **{enriched.height:,} bright fits** "
+                f"with **good-pixel photons > {threshold:,}**; "
+                f"**{unknown:,}** have unknown laser state and are excluded "
                 f"from trends. Paired within-run effects: **{run_effects.height:,}** "
                 "parameter/run combinations.",
                 kind="success" if complete == total else "warn",
             ),
-            mo.hstack((mo.ui.table(join_audit, selection=None), mo.ui.table(coverage, selection=None))),
+            mo.hstack((mo.ui.table(brightness_audit, selection=None), mo.ui.table(join_audit, selection=None))),
+            mo.md("### Bright-selection coverage by delay, fluence, and laser state"),
+            mo.ui.table(brightness_coverage, selection=None),
+            mo.md("### Bright frames entering the delay statistic"),
+            mo.ui.table(coverage, selection=None),
         )
     )
+    return
+
+
+@app.cell(hide_code=True)
+def _(all_enriched, threshold):
+    brightness_figure(all_enriched, threshold)
     return
 
 
@@ -353,13 +401,17 @@ def _(delay_ui, enriched, fluence_ui, parameter_ui):
 
 @app.cell(hide_code=True)
 def _(
-    app_mode, chunk_audit, condition_effects, config, coverage, enriched,
-    join_audit, run_effects, run_states,
+    all_enriched, app_mode, brightness_audit, brightness_coverage, chunk_audit,
+    condition_effects, config, coverage, enriched, join_audit, run_effects,
+    run_states, threshold,
 ):
     if app_mode == "script":
         matplotlib.use("Agg", force=True)
         output_dir = Path(config["output_dir"]).expanduser().resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
+        brightness_plot = brightness_figure(all_enriched, threshold)
+        brightness_plot.savefig(output_dir / "brightness_selection.png", dpi=200)
+        plt.close(brightness_plot)
         for parameter in CORE_PARAMETERS:
             state_figure = state_by_delay_figure(run_states, parameter)
             state_figure.savefig(output_dir / f"{parameter}_state_by_delay.png", dpi=200)
@@ -372,6 +424,8 @@ def _(
         run_effects.write_csv(output_dir / "within_run_effects.csv")
         condition_effects.write_csv(output_dir / "condition_effects.csv")
         coverage.write_csv(output_dir / "condition_coverage.csv")
+        brightness_audit.write_csv(output_dir / "brightness_audit.csv")
+        brightness_coverage.write_csv(output_dir / "brightness_coverage.csv")
         join_audit.write_csv(output_dir / "join_audit.csv")
         chunk_audit.write_csv(output_dir / "chunk_audit.csv")
         print(f"Wrote pump–probe fitting analysis to {output_dir}")

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import emcfile
+import numpy as np
 import polars as pl
 
-from spb_pipeline.db import load_run_info, scan_frame_metadata
+from spb_pipeline.config import PipelineConfig
+from spb_pipeline.db import load_run_info, open_databases, scan_frame_metadata
 
 
 PARAMETERS: dict[str, tuple[str, str]] = {
@@ -20,6 +23,84 @@ PARAMETERS: dict[str, tuple[str, str]] = {
     "volume_nm3": ("Volume", "nm³"),
     "max_score": ("Poisson score", ""),
 }
+
+
+def add_good_photon_counts(
+    fits: pl.DataFrame, config: PipelineConfig
+) -> pl.DataFrame:
+    """Count photons on GOOD v3 bin4 pixels in the order of fitted frames."""
+    detector_path = config.reconstruction_detector_file
+    if detector_path is None:
+        raise ValueError("experiment.reconstruction_detector_file is required")
+    detector = emcfile.detector(detector_path)
+    good = detector.mask == emcfile.PixelType.GOOD
+    _, _, bin4_database = open_databases(config)
+    patterns = bin4_database.query(fits)[:, good]
+    counts = np.asarray(patterns.sum(axis=1)).reshape(-1)
+    if len(counts) != fits.height:
+        raise ValueError(f"Expected {fits.height} photon counts, got {len(counts)}")
+    if not np.all(np.isfinite(counts)) or np.any(counts < 0):
+        raise ValueError("Good-pixel photon counts must be finite and non-negative")
+    rounded = np.rint(counts)
+    if not np.allclose(counts, rounded):
+        raise ValueError("Sparse EMC data contain non-integral photon counts")
+    return fits.with_columns(
+        good_photon_count=pl.Series(rounded.astype(np.uint64), dtype=pl.UInt64)
+    )
+
+
+def select_bright_patterns(
+    data: pl.DataFrame, minimum_good_photon_count: int
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """Apply the reference strict good-photon threshold and return an audit."""
+    if minimum_good_photon_count < 0:
+        raise ValueError("minimum_good_photon_count must be non-negative")
+    bright = data.filter(
+        pl.col("good_photon_count") > minimum_good_photon_count
+    )
+    audit = pl.DataFrame(
+        {
+            "stage": [
+                "selected MCMC fits",
+                f"good_photon_count > {minimum_good_photon_count}",
+            ],
+            "frames": [data.height, bright.height],
+            "fraction": [1.0, bright.height / data.height if data.height else 0.0],
+        }
+    )
+    return bright, audit
+
+
+def bright_fraction_coverage(
+    data: pl.DataFrame, minimum_good_photon_count: int
+) -> pl.DataFrame:
+    """Audit bright-selection fractions by condition and scheduled state."""
+    return (
+        data.filter(
+            pl.col("delay_ps").is_not_null(),
+            pl.col("pump_laser_on").is_not_null(),
+        )
+        .group_by(
+            "laser_fluence_mj_cm2",
+            "delay_ps",
+            "pump_laser_scheme",
+            "pump_laser_on",
+        )
+        .agg(
+            selected_frames=pl.len(),
+            bright_frames=(
+                pl.col("good_photon_count") > minimum_good_photon_count
+            ).sum(),
+            selected_runs=pl.col("run").n_unique(),
+            bright_runs=pl.col("run")
+            .filter(pl.col("good_photon_count") > minimum_good_photon_count)
+            .n_unique(),
+        )
+        .with_columns(
+            bright_fraction=pl.col("bright_frames") / pl.col("selected_frames")
+        )
+        .sort("laser_fluence_mj_cm2", "delay_ps", "pump_laser_on")
+    )
 
 
 def read_run_conditions(path: Path) -> pl.DataFrame:

@@ -1,12 +1,26 @@
 from pathlib import Path
 
 import polars as pl
+import pytest
 from spb_pipeline.analysis.pump_probe import (
+    select_bright_patterns,
     read_run_conditions,
     summarize_condition_effects,
     summarize_run_states,
     within_run_effects,
 )
+
+
+def test_bright_selection_uses_strict_reference_threshold():
+    data = pl.DataFrame({"good_photon_count": [3999, 4000, 4001]})
+    bright, audit = select_bright_patterns(data, 4000)
+    assert bright["good_photon_count"].to_list() == [4001]
+    assert audit["frames"].to_list() == [3, 1]
+
+
+def test_bright_selection_rejects_negative_threshold():
+    with pytest.raises(ValueError, match="non-negative"):
+        select_bright_patterns(pl.DataFrame({"good_photon_count": [1]}), -1)
 from spb_pipeline.db import RUN_INFO_SCHEMA
 
 

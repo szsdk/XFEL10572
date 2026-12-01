@@ -196,6 +196,13 @@ first calculates the on-minus-off median shift within each run, then compares
 those run-level effects by delay and fluence. Blank schemes and delays remain
 unknown and are excluded rather than treated as laser-off.
 
+The delay statistic is restricted by default to bright fitted patterns with
+`good_photon_count > 4000`, following the reference beamtime convention.
+`good_photon_count` is calculated from the bin4 sparse EMC pattern using only
+pixels marked `GOOD` by the configured v3 bin4 detector. The threshold is
+available in the notebook UI and as `--min-good-photon-count`; selection and
+per-condition retention fractions are exported for auditing.
+
 Generate the figures and analysis tables without launching the editor:
 
 ```bash
@@ -203,7 +210,7 @@ uv run apps/generalized_bipyramid_pump_probe_statistics.py
 ```
 
 Outputs are written beneath the fitting work directory in
-`pump_probe_statistics/`.
+`pump_probe_bright_statistics/`.
 
 The notebook reads the wavelength, Ewald radius, topology, and expected MCMC
 sample count from `selection.yaml`. It supports readable in-progress
