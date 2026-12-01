@@ -58,9 +58,11 @@ import polars as pl
 from xfel10572.emc_source import PatternSource
 
 release = Path("assets/results/bin4_cleanup/v1")
-route = pl.read_csv(release / "routes.csv").filter(
-    (pl.col.cohort == "bp30") & (pl.col.pulse_id == 528)
-)["scope"].item()
+route = (
+    pl.read_csv(release / "routes.csv")
+    .filter((pl.col.cohort == "bp30") & (pl.col.pulse_id == 528))["scope"]
+    .item()
+)
 selection = release / "datasets" / route / "selection.parquet"
 worker = PatternSource(selection)
 ids = pl.read_parquet(selection, columns=["frame_id"]).head(16)

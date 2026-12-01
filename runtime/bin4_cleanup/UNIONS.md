@@ -26,9 +26,7 @@ from xfel10572.emc_source import PatternSource
 sample = Path("assets/results/bin4_cleanup/v2/datasets/bp30")
 selection = sample / "selection.parquet"
 worker = PatternSource(selection)
-ids = pl.read_parquet(selection, columns=["frame_id", "pulse_id"]).group_by(
-    "pulse_id"
-).agg(pl.col.frame_id.first()).select("frame_id")
+ids = pl.read_parquet(selection, columns=["frame_id"]).sample(n=64, seed=146)
 photons, detector, frame_ids = worker.read(ids)
 ```
 
