@@ -57,14 +57,14 @@ The raw locator is independent of the hit index. For a run, `raw/rNNNN/chunks.cs
 
 ## Reproduce
 
-Run from the checkout root with the shared environment activated as above. Use fresh sibling directories under the study root. The final rename publishes a fully validated release.
+Run from the checkout root with the shared environment activated as above. Use fresh sibling directories under the study root. The final rename publishes a fully validated release. The maintained Parquet writer can produce different file bytes on independent builds. The comparison verifies both manifests, requires a byte-identical baseline snapshot, and checks column order, data types, row order and values for re-encoded tables.
 
 ```bash
 (cd assets/results/run_resolution/v1 && sha256sum --quiet -c SHA256SUMS)
 root=assets/results/run_resolution
 .venv/bin/python runtime/run_resolution/build.py raw "$root/.rebuild"
 .venv/bin/python runtime/run_resolution/build.py publish "$root/.rebuild" --output "$root/v1-reproduced"
-cmp "$root/v1/SHA256SUMS" "$root/v1-reproduced/SHA256SUMS"
+.venv/bin/python runtime/run_resolution/compare.py "$root/v1" "$root/v1-reproduced"
 ```
 
 **Proposed project description note.** Use `assets/results/run_resolution/v1/db.parquet` for the 897,891 canonical hits in 396 runs. Its sibling `runs.csv` accounts for the other 51 logged runs, including the missing source for run 303. Raw calibration and control locators are under `v1/raw/`.
