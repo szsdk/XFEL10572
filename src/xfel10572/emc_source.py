@@ -18,7 +18,7 @@ SAMPLES = {
 
 
 class PatternSource:
-    def __init__(self, selection, radius=350):
+    def __init__(self, selection, radius=350, minimum_radius=0):
         from spb_pipeline.db import EMCDatabase
 
         index = pl.read_parquet(selection, columns=["run", "emc_id", "frame_id"])
@@ -40,7 +40,12 @@ class PatternSource:
         self.allowed = index.select("frame_id")
         self.db = EMCDatabase(BEAM / "emc/bin4", 65536, full)
         det = ef.detector(GEOMETRY)
-        self.pixels = (det.mask == 0) & (np.linalg.norm(det.coor, axis=1) <= radius)
+        native_radius = np.linalg.norm(det.coor, axis=1)
+        self.pixels = (
+            (det.mask == 0)
+            & (native_radius >= minimum_radius)
+            & (native_radius <= radius)
+        )
         self.det = ef.project_detector_to_2d(det[self.pixels], pixel_space="real")
         projected = ef.project_detector_to_2d(self.det)
         if not ef.detectors_allclose(self.det, projected):
