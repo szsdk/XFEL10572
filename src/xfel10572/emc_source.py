@@ -1,5 +1,6 @@
 """Frame-keyed bin4 photon source for p010572 EMCClassify workers."""
 
+import hashlib
 from pathlib import Path
 
 import emcfile as ef
@@ -17,8 +18,28 @@ SAMPLES = {
 }
 
 
+def check_geometry_digest(path, digest):
+    with path.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            raise ValueError(f"Geometry fingerprint mismatch for {path}")
+
+
+def dataset_geometry(folder, digest, detector_path=None):
+    if digest is None:
+        return GEOMETRY if detector_path is None else Path(detector_path)
+    sibling = Path(folder) / "detector.h5"
+    check_geometry_digest(sibling, digest)
+    if detector_path is None:
+        return sibling
+    path = Path(detector_path)
+    check_geometry_digest(path, digest)
+    return path
+
+
 class PatternSource:
-    def __init__(self, selection, radius=350):
+    def __init__(
+        self, selection, radius=None, minimum_radius=None, *, detector_path=None
+    ):
         from spb_pipeline.db import EMCDatabase
 
         index = pl.read_parquet(selection, columns=["run", "emc_id", "frame_id"])
@@ -39,8 +60,33 @@ class PatternSource:
             raise ValueError("Frame selection does not match the EMC index")
         self.allowed = index.select("frame_id")
         self.db = EMCDatabase(BEAM / "emc/bin4", 65536, full)
-        det = ef.detector(GEOMETRY)
-        self.pixels = (det.mask == 0) & (np.linalg.norm(det.coor, axis=1) <= radius)
+        digest = None
+        if "cleanup_geometry_sha256" in pl.read_parquet_schema(selection):
+            digests = (
+                pl.read_parquet(selection, columns=["cleanup_geometry_sha256"])
+                .to_series()
+                .unique()
+            )
+            if len(digests) != 1 or digests[0] is None:
+                raise ValueError("Missing or inconsistent cleanup geometry fingerprint")
+            digest = digests[0]
+            if radius not in (None, 400) or minimum_radius not in (None, 40):
+                raise ValueError("The cleaned selection uses native radii 40–400")
+            minimum_radius, radius = 40, 400
+        else:
+            minimum_radius = 0 if minimum_radius is None else minimum_radius
+            radius = 350 if radius is None else radius
+        det = ef.detector(
+            dataset_geometry(Path(selection).parent, digest, detector_path)
+        )
+        if det.mask.shape != (65536,):
+            raise ValueError("Expected the full native bin4 detector")
+        native_radius = np.linalg.norm(det.coor, axis=1)
+        self.pixels = (
+            (det.mask == 0)
+            & (native_radius >= minimum_radius)
+            & (native_radius <= radius)
+        )
         self.det = ef.project_detector_to_2d(det[self.pixels], pixel_space="real")
         projected = ef.project_detector_to_2d(self.det)
         if not ef.detectors_allclose(self.det, projected):
