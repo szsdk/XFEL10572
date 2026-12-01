@@ -35,12 +35,12 @@ def summarize(g):
     )
 
 
-def report():
+def report(evidence_dir=OUT):
     rows = pl.read_parquet(OUT / "coverage.parquet").with_columns(
         (pl.col.removed_40_400 / pl.col.photons_40_400).alias("loss")
     )
     manifest = json.loads((OUT / "detectors/detectors.json").read_text())
-    candidate = pl.read_parquet(OUT / "native_candidates.parquet").filter(
+    candidate = pl.read_parquet(evidence_dir / "native_candidates.parquet").filter(
         pl.col.confirmed
     )
     source_leads = pl.read_parquet(PRIOR).filter(pl.col.masked)["pixel_id"].to_numpy()
@@ -114,7 +114,7 @@ def report():
         # Count actual site support in every run; zero events are kept explicitly.
         for g in table.partition_by("run"):
             run = g["run"][0]
-            evidence = pl.read_parquet(OUT / f"native/events{run:04d}.parquet")
+            evidence = pl.read_parquet(evidence_dir / f"native/events{run:04d}.parquet")
             for pulse_specific, sites in [
                 (False, scoped.filter(pl.col.pulse == -1)),
                 (True, scoped.filter(pl.col.pulse != -1)),
@@ -138,7 +138,7 @@ def report():
                         pl.lit(name).alias("cohort"), pl.lit(run).alias("run")
                     )
                 )
-        leads = pl.read_parquet(OUT / "prior_leads.parquet").filter(
+        leads = pl.read_parquet(evidence_dir / "prior_leads.parquet").filter(
             pl.col.cohort == name
         )
         counts = scoped.group_by("bin4").agg(

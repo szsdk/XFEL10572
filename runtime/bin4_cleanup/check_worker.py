@@ -8,16 +8,18 @@ from tempfile import TemporaryDirectory
 import emcfile as ef
 import numpy as np
 import polars as pl
-from common import OUT, geometry, source
+from common import LABELS, OUT, geometry, source
 from emcclassify.emc2d import score
 
 from xfel10572.emc_source import PatternSource
 
 
-def check_worker(shard, shards):
+def check_worker(shard, shards, sample_union=False):
     det, radius, _ = geometry()
     annulus = (det.mask == 0) & (radius >= 40) & (radius <= 400)
     manifest = json.loads((OUT / "detectors/detectors.json").read_text())
+    if sample_union and set(manifest) != set(LABELS):
+        raise ValueError("Expected one static detector per sample")
     output = OUT / "validation"
     output.mkdir(exist_ok=True)
     records = []
@@ -44,12 +46,20 @@ def check_worker(shard, shards):
                 ],
             )
             assert rows.height
+            extra = []
+            if sample_union:
+                # A mixed-pulse call exercises the static detector through its normal API.
+                extra = [
+                    rows.group_by(c).first().select(rows.columns)
+                    for c in ("run", "pulse_id")
+                ]
             probe = (
                 pl.concat(
                     [
                         rows.group_by("pump_laser_on").first().select(rows.columns),
                         rows.top_k(1, by="clean_photons_40_400"),
                         rows.sample(n=min(3, rows.height), seed=146),
+                        *extra,
                     ]
                 )
                 .unique("frame_id")
@@ -69,6 +79,14 @@ def check_worker(shard, shards):
                 np.testing.assert_array_equal(
                     dense[i], ef.file_patterns(source(run))[local][keep]
                 )
+                if sample_union:
+                    native_path = source(run).parent.parent / source(run).name
+                    native = ef.file_patterns(native_path)[local].reshape(
+                        16, 128, 4, 32, 4
+                    )
+                    np.testing.assert_array_equal(
+                        native.sum(axis=(2, 4)).ravel()[keep], dense[i]
+                    )
             np.testing.assert_array_equal(
                 dense.sum(axis=1), probe["clean_photons_40_400"]
             )
@@ -90,5 +108,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shard", type=int, default=0)
     parser.add_argument("--shards", type=int, default=1)
+    parser.add_argument("--sample-union", action="store_true")
     args = parser.parse_args()
-    check_worker(args.shard, args.shards)
+    check_worker(args.shard, args.shards, args.sample_union)

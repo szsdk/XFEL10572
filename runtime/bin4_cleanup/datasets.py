@@ -47,17 +47,20 @@ def radial_table(radial, band, good, bad, n, name, scope, level):
     )
 
 
-def datasets():
+def datasets(index=None, profile_dir=None):
     det, radius, neighbors = geometry()
     native = ef.detector(NATIVE)
     band1 = (np.linalg.norm(native.coor, axis=1) // 40).astype(np.int32)
     band4 = (radius // 40).astype(np.int32)
     base = OUT / "detectors"
     manifest = json.loads((base / "detectors.json").read_text())
-    routes = pl.read_csv(OUT / "routes.csv")
-    index = pl.read_parquet(OUT / "index.parquet").join(
-        routes, on=["cohort", "pulse_id"], how="left", validate="m:1"
-    )
+    if index is None:
+        routes = pl.read_csv(OUT / "routes.csv")
+        index = pl.read_parquet(OUT / "index.parquet").join(
+            routes, on=["cohort", "pulse_id"], how="left", validate="m:1"
+        )
+    if profile_dir is None:
+        profile_dir = OUT / "profile"
     assert not index["scope"].null_count()
     groups, radial_records = [], []
     for group in index.partition_by("cohort"):
@@ -86,7 +89,7 @@ def datasets():
             r1 = native_loss(*arrays(raw), native.mask == 0, band1, bad1, sc)
             np.add.at(radii1, sc, r1)
             np.add.at(radii4, sc, r4)
-            before = pl.read_parquet(OUT / f"profile/frames{run:04d}.parquet")
+            before = pl.read_parquet(profile_dir / f"frames{run:04d}.parquet")
             np.testing.assert_array_equal(before["frame_id"], g["frame_id"])
             np.testing.assert_array_equal(before["photons_all_good"], stats[:, 0])
             np.testing.assert_array_equal(before["photons_40_400"], stats[:, 1])

@@ -1,5 +1,7 @@
 # p010572 native detector cleanup, CNI-146
 
+For the static per-sample release, see [the v2 loading and reproduction guide](UNIONS.md). The pulse-scoped v1 workflow is documented below.
+
 The reviewed release is `/gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/env/assets/results/bin4_cleanup/v1`. Its unit of use is a cohort and pulse scope. Look up the scope in `routes.csv`, read the corresponding `datasets/<scope>/selection.parquet`, and keep the sibling `detector.h5`. For native work use `detectors/<scope>/detector_bin1.h5`. Keep the detector directory tree together. Each native file has its own complete mask and relative HDF5 links to the immutable coordinates, corrections and scalars in `detectors/native_geometry.h5`. Each derived bin4 file is standalone. The scope is valid for the observed runs, sample and pulses in the coverage table. There is no newly excluded native pixel common to every scope.
 
 | Sample | Indexed runs | Retained frames | Distinct native sites flagged across scopes | Added bin4 cells per scope, all radii | Bin4 photon loss, all radii | Bin4 photon loss, 40–400 |
