@@ -74,6 +74,12 @@ def _():
 
 
 @app.cell
+def _(assignments):
+    assignments
+    return
+
+
+@app.cell
 def _(iteration_picker):
     iteration_dir = iteration_picker.value
     model_dir = iteration_dir / "models_validated"

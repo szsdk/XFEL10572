@@ -30,7 +30,8 @@ with app.setup(hide_code=True):
         os.environ.get("SPB_PIPELINE_CONFIG", "configs/current.toml")
     )
     DEFAULT_WORKDIR = (
-        PIPELINE_CONFIG.fitting_dir / "au_bipyramids_selected_fivefold"
+        # PIPELINE_CONFIG.fitting_dir / "au_bipyramids_selected_fivefold"
+        PIPELINE_CONFIG.fitting_dir / "au_bipyramids_pumped_full_pattern_16017_fivefold_20260914"
     )
 
 
@@ -217,6 +218,24 @@ def _(frame_index, result_frame):
     mo.ui.table(
         [{"parameter": key, "value": value} for key, value in fitted_row.items()]
     )
+    return
+
+
+@app.cell
+def _(frame_index):
+    frame_index.value
+    return
+
+
+@app.cell
+def _(fitting_args):
+    frame_df = pl.read_parquet(fitting_args.pattern.frame_id_fn)
+    return (frame_df,)
+
+
+@app.cell
+def _(frame_df, frame_index):
+    frame_df[[frame_index.value]]
     return
 
 
