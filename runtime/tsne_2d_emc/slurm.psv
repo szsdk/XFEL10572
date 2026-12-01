@@ -1,0 +1,7 @@
+JobID|JobName|NodeList|Partition|State|ExitCode|Elapsed
+26066154|cni137-control|max-exflg042|upex|FAILED|1:0|00:00:30
+26066157|cni137-control|max-exflg042|upex|COMPLETED|0:0|00:00:11
+26066235|cni137-bp20|max-exflg041|upex|COMPLETED|0:0|00:00:57
+26066236|cni137-bp30|max-exflg038|upex|COMPLETED|0:0|00:01:04
+26066237|cni137-rods|max-exflg049|upex|COMPLETED|0:0|00:01:23
+26066238|cni137-spheres|max-exflg039|upex|COMPLETED|0:0|00:01:04

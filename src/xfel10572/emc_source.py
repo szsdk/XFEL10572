@@ -1,0 +1,61 @@
+"""Frame-keyed bin4 photon source for p010572 EMCClassify workers."""
+
+from pathlib import Path
+
+import emcfile as ef
+import numpy as np
+import polars as pl
+
+BEAM = Path("/gpfs/exfel/u/scratch/SPB/202601/p010572")
+GEOMETRY = BEAM / "geom/det_260626_v3_bin4.h5"
+RESULTS = Path("assets/results/tsne_2d_emc")
+SAMPLES = {
+    "bp20": "Au bipyramids 20-70",
+    "bp30": "Au bipyramids 30-100",
+    "rods": "Au-Pd core-shell nanorods",
+    "spheres": "Au spheres",
+}
+
+
+class PatternSource:
+    def __init__(self, selection, radius=350):
+        from spb_pipeline.db import EMCDatabase
+
+        index = pl.read_parquet(selection, columns=["run", "emc_id", "frame_id"])
+        if (
+            index["frame_id"].null_count()
+            or index["frame_id"].n_unique() != index.height
+        ):
+            raise ValueError("Null or ambiguous canonical frame ID")
+        # Use the entire run index for file offsets, including excluded rows.
+        full = pl.read_parquet(BEAM / "emc/db.parquet").join(
+            index.select("run").unique(), on="run", how="semi"
+        )
+        keys = ["run", "emc_id", "frame_id"]
+        unique_local = full.select(pl.struct("run", "emc_id").n_unique()).item()
+        if full["frame_id"].n_unique() != full.height or unique_local != full.height:
+            raise ValueError("Ambiguous frame or run-local EMC identity")
+        if index.join(full, on=keys, how="anti").height:
+            raise ValueError("Frame selection does not match the EMC index")
+        self.allowed = index.select("frame_id")
+        self.db = EMCDatabase(BEAM / "emc/bin4", 65536, full)
+        det = ef.detector(GEOMETRY)
+        self.pixels = (det.mask == 0) & (np.linalg.norm(det.coor, axis=1) <= radius)
+        self.det = ef.project_detector_to_2d(det[self.pixels], pixel_space="real")
+        projected = ef.project_detector_to_2d(self.det)
+        if not ef.detectors_allclose(self.det, projected):
+            raise ValueError("Worker projection changes the real-pixel detector")
+
+    def __call__(self, path):
+        return self.read(pl.read_parquet(path, columns=["frame_id"]))
+
+    def read(self, ids):
+        values = ids["frame_id"]
+        if values.n_unique() != ids.height or values.null_count():
+            raise ValueError("Duplicate or null requested frame ID")
+        if ids.join(self.allowed, on="frame_id", how="anti").height:
+            raise KeyError("Frame outside the selection")
+        photons = self.db.query(ids)[:, self.pixels]
+        if photons.shape != (ids.height, int(self.pixels.sum())):
+            raise ValueError("Unexpected photon array dimensions")
+        return photons, self.det[:], values.to_numpy()
