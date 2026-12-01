@@ -1,0 +1,48 @@
+[project]
+name = "xfel10572"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Shen Zhou", email = "shenz34206@hotmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "cupy-cuda12x==14.0.1",
+    "cuda-toolkit[cudart,nvrtc]==12.6.3",
+    "emcfile>=0.2.0",
+    "extra-data>=1.20",
+    "fire>=0.7",
+    "h5py>=3.11",
+    "job-helper",
+    "loguru>=0.7",
+    "marimo>=0.23.5",
+    "matplotlib>=3.9",
+    "numba==0.65.1",
+    "llvmlite==0.47.0",
+    "nvidia-cuda-nvrtc-cu12==12.6.85",
+    "nvidia-cuda-runtime-cu12==12.6.77",
+    "numpy>=2.0",
+    "polars>=1.0",
+    "pyyaml>=6.0",
+    "scikit-learn>=1.5",
+    "scipy>=1.14",
+    "extra-geom>=1.16.0",
+    "trimesh>=4.12.2",
+    "emcfile-fast>=0.2.0",
+    "emcclassify[gpu,viewer]",
+]
+
+[project.scripts]
+xfel10572 = "xfel10572:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+cache-dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/szsdk/env/uv_cache"
+preview-features = ["centralized-project-envs"]
+
+[tool.uv.sources]
+emcclassify = { git = "ssh://git@github.com/szsdk/EMCClassify.git" }
