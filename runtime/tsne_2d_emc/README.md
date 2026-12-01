@@ -67,7 +67,7 @@ source runtime/tsne_2d_emc/env.sh
     --workflow-root assets/results/tsne_2d_emc/bp30/job-26066236 --filter pump_laser_on
 ```
 
-For downloaded artifacts, extract the selected viewer archive under `assets/` and pass its extracted sample folder as `--workflow-root`. The same option accepts the control. Set `--filter run`, `--filter laser_fluence_mj_cm2` or `--filter delay_ps` to change the overlay. Browsing models and assignments only requires the archive and viewer environment. Measured frame previews use the original beamtime files.
+For downloaded artifacts, extract the selected viewer archive under `assets/` and pass its extracted sample folder as `--workflow-root`. The same option accepts the control. Use the run, pump, fluence and delay controls together, or add another selection-table column with `--filter COLUMN`. Browsing models and assignments only requires the archive and viewer environment. Measured frame previews use the original beamtime files.
 
 ## Input fingerprints
 
@@ -77,3 +77,5 @@ For downloaded artifacts, extract the selected viewer archive under `assets/` an
 | EMC index | d8e7a7257052f058a1f12c10aa1d3fcb768588a4313215f18ee11f95029a8dbd |
 | Run metadata | a2a50e721232a8c83273ababb321ed8d5007c9a8cb0506e01cc1053af8201b2d |
 | uv.lock | 388aeab8fa78e0ed57109ff79c231694d1856e3ff3e56e3976ea9fc7cb1d3516 |
+
+For the expanded five-generation study, see [the interactive viewer guide](VIEWER.md).

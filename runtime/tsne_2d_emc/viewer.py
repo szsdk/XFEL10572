@@ -12,13 +12,23 @@ __generated_with = "0.25.0"
 app = marimo.App(width="medium")
 
 with app.setup(hide_code=True):
+    import os
     from pathlib import Path
+    from tempfile import NamedTemporaryFile
 
-    import emcfile as ef
+    import h5py
     import marimo as mo
     import matplotlib.pyplot as plt
     import numpy as np
     import polars as pl
+
+    from xfel10572.emc_source import RESULTS, SAMPLES
+    from xfel10572.emc_viewer import (
+        filter_hits,
+        filter_options,
+        model_pixels,
+        read_frame,
+    )
 
 
 @app.function(hide_code=True)
@@ -41,7 +51,7 @@ def discover_generations(root: Path) -> list[Path]:
 
 
 @app.function(hide_code=True)
-def load_generation(root: Path, generation: int):
+def load_generation(root: Path, generation: int, *, include_images=True):
     """Return cumulative models, aligned model coordinates, and assignments."""
     if generation < 0:
         raise ValueError("Generation must be nonnegative")
@@ -58,7 +68,8 @@ def load_generation(root: Path, generation: int):
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
         raise FileNotFoundError(f"Missing generation inputs: {missing}")
-    models = pl.read_parquet(registries).sort("model_id")
+    columns = None if include_images else ["model_id", "generation"]
+    models = pl.read_parquet(registries, columns=columns).sort("model_id")
     ids = models["model_id"]
     if (
         models.is_empty()
@@ -71,7 +82,9 @@ def load_generation(root: Path, generation: int):
         raise ValueError(
             "Registry model IDs must be unique nonnegative UInt32-compatible integers"
         )
-    if "model" not in models.columns or "generation" not in models.columns:
+    if (
+        include_images and "model" not in models.columns
+    ) or "generation" not in models.columns:
         raise ValueError("Registry requires model and generation columns")
     assignments = pl.read_parquet(directory / "max_loglikeli.parquet").sort("hit_id")
     for column in ("hit_id", "model_id"):
@@ -91,16 +104,16 @@ def load_generation(root: Path, generation: int):
     )
     if unknown.height:
         raise ValueError("Assignments reference models outside the cumulative registry")
-    result = ef.read_obj_h5(directory / "loglikeli" / "cl.h5")
-    coordinates = np.asarray(result["tsne"])
+    with h5py.File(directory / "loglikeli" / "cl.h5") as result:
+        coordinates = result["tsne"][:]
+        if "hit_id" in result and not np.array_equal(
+            result["hit_id"][:], assignments["hit_id"]
+        ):
+            raise ValueError("Embedding hit_id values do not match sorted assignments")
     if coordinates.shape != (models.height, 2):
         raise ValueError(
             "t-SNE shape does not match the sorted cumulative model registry"
         )
-    if "hit_id" in result and not np.array_equal(
-        np.asarray(result["hit_id"]), assignments["hit_id"].to_numpy()
-    ):
-        raise ValueError("Embedding hit_id values do not match sorted assignments")
     return models, coordinates, assignments
 
 
@@ -146,7 +159,9 @@ def select_assignments(assignments, model_ids, coordinates, selection=None):
 @app.function(hide_code=True)
 def export_assignments(rows, output: Path, id_column: str | None = None) -> Path:
     """Write assignment rows or renamed IDs to a new parquet file."""
-    output = Path(output).expanduser()
+    output = Path(output).expanduser().resolve()
+    if not output.is_relative_to(Path("assets").resolve()):
+        raise ValueError("Choose a path under the project assets directory")
     if output.suffix != ".parquet":
         raise ValueError("Choose an output filename ending in .parquet")
     if rows.is_empty():
@@ -157,26 +172,17 @@ def export_assignments(rows, output: Path, id_column: str | None = None) -> Path
             raise ValueError("The exported ID column name must not be empty")
         result = result.select(pl.col("hit_id").alias(id_column))
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("xb") as stream:
+    # Publish only a complete file. link() fails if another writer claimed the name.
+    with NamedTemporaryFile(dir=output.parent) as stream:
         result.write_parquet(stream)
+        stream.flush()
+        os.link(stream.name, output)
     return output
 
 
 @app.function(hide_code=True)
 def load_metadata(root):
     return pl.read_parquet(root / "selection.parquet").rename({"frame_id": "hit_id"})
-
-
-@app.function(hide_code=True)
-def read_frame(row: dict):
-    from xfel10572.emc_source import BEAM, GEOMETRY
-
-    if not GEOMETRY.is_file():
-        return None
-    det = ef.detector(GEOMETRY)
-    keep = (det.mask == 0) & (np.linalg.norm(det.coor, axis=1) <= 350)
-    image = ef.file_patterns(BEAM / f"emc/bin4/r{row['run']:04d}.emc")[row["emc_id"]]
-    return ef.detector_renderer(det[keep]).render(image[keep])
 
 
 @app.function(hide_code=True)
@@ -188,7 +194,9 @@ def display_frame(frame, row: dict):
         return mo.image(frame)
     figure, axis = plt.subplots(figsize=(5, 5))
     axis.set_facecolor("dimgray")
-    image = axis.imshow(np.log1p(frame), origin="lower", cmap="magma", interpolation="none")
+    image = axis.imshow(
+        np.log1p(frame), origin="lower", cmap="magma", interpolation="none"
+    )
     figure.colorbar(image, ax=axis, label="log(1 + photons)")
     axis.set_title(f"Hit {row['hit_id']}")
     plt.close(figure)
@@ -197,15 +205,35 @@ def display_frame(frame, row: dict):
 
 @app.cell(hide_code=True)
 def _():
-    workflow_root = Path(mo.cli_args().get("workflow-root") or "assets/results/tsne_2d_emc/bp30/job-26066236")
+    pinned_root = mo.cli_args().get("workflow-root")
+    cohort_picker = mo.ui.dropdown(
+        {name: key for key, name in SAMPLES.items()},
+        value=SAMPLES["bp30"],
+        label="Gold sample",
+    )
+    mo.vstack(
+        [
+            mo.md("# XFEL10572 · 2D EMC averages"),
+            mo.md(f"Workflow: `{pinned_root}`") if pinned_root else cohort_picker,
+        ]
+    )
+    return cohort_picker, pinned_root
+
+
+@app.cell(hide_code=True)
+def _(cohort_picker, pinned_root):
+    workflow_root = (
+        Path(pinned_root)
+        if pinned_root
+        else RESULTS / "expanded-r40-400" / cohort_picker.value
+    )
     return (workflow_root,)
 
 
 @app.cell(hide_code=True)
 def _(workflow_root):
     metadata = load_metadata(workflow_root)
-    filter_column = mo.cli_args().get("filter") or "pump_laser_on"
-    return filter_column, metadata
+    return (metadata,)
 
 
 @app.cell(hide_code=True)
@@ -223,14 +251,14 @@ def _(workflow_root):
         value=_generations[-1].name,
         label="Cumulative generation",
     )
-    mo.vstack([mo.md("# EMCClassify reconstruction viewer"), generation_picker])
+    generation_picker
     return (generation_picker,)
 
 
 @app.cell(hide_code=True)
 def _(generation_picker, workflow_root):
     models, model_coordinates, raw_assignments = load_generation(
-        workflow_root, generation_picker.value
+        workflow_root, generation_picker.value, include_images=False
     )
     model_ids = models["model_id"].to_numpy()
     iteration_dir = workflow_root / f"iter{generation_picker.value:04d}"
@@ -238,84 +266,56 @@ def _(generation_picker, workflow_root):
 
 
 @app.cell(hide_code=True)
-def _(filter_column, metadata, raw_assignments):
+def _(metadata, raw_assignments):
     assignments_with_metadata = join_metadata(raw_assignments, metadata)
-    if (
-        filter_column is not None
-        and filter_column not in assignments_with_metadata.columns
-    ):
-        raise ValueError(f"Unknown metadata filter column: {filter_column}")
-    _values = (
-        []
-        if filter_column is None
-        else assignments_with_metadata[filter_column]
-        .drop_nulls()
-        .unique()
-        .sort()
-        .to_list()
-    )
-    metadata_picker = mo.ui.dropdown(
-        {"All assignments": None, **{repr(value): value for value in _values}},
-        value="All assignments",
-        label=filter_column or "Assignments",
-    )
-    metadata_picker
-    return assignments_with_metadata, metadata_picker
+    return (assignments_with_metadata,)
 
 
 @app.cell(hide_code=True)
-def _(assignments_with_metadata, filter_column, metadata_picker):
-    assignments = assignments_with_metadata
-    if filter_column is not None and metadata_picker.value is not None:
-        assignments = assignments.filter(pl.col(filter_column) == metadata_picker.value)
+def _(metadata):
+    _fields = {
+        "run": "Run",
+        "pump_laser_on": "Pump on",
+        "laser_fluence_mj_cm2": "Fluence (mJ/cm²)",
+        "delay_ps": "Delay (ps)",
+    }
+    _extra = mo.cli_args().get("filter")
+    if _extra and _extra not in _fields:
+        _fields[_extra] = _extra
+    filters = mo.ui.dictionary(
+        {
+            name: mo.ui.dropdown(
+                filter_options(metadata[name]),
+                value="All",
+                label=label,
+                searchable=True,
+            )
+            for name, label in _fields.items()
+        }
+    )
+    filters.hstack(justify="start", wrap=True)
+    return (filters,)
+
+
+@app.cell(hide_code=True)
+def _(assignments_with_metadata, filters):
+    assignments = filter_hits(assignments_with_metadata, filters.value)
     return (assignments,)
 
 
 @app.cell(hide_code=True)
 def _(assignments, model_coordinates, models):
-    _summary = (
-        models.select("model_id", "generation")
-        .join(
-            assignments.group_by("model_id").len(),
-            on="model_id",
-            how="left",
-            maintain_order="left",
-            validate="1:1",
-        )
-        .with_columns(pl.col("len").fill_null(0))
-        .group_by("generation")
-        .agg(
-            pl.len().alias("registered_models"),
-            pl.col("len").sum().alias("assigned_patterns"),
-        )
-        .sort("generation")
-    )
-    _unembedded = int((~np.isfinite(model_coordinates).all(axis=1)).sum())
-    mo.vstack(
-        [
-            mo.md(
-                f"**{assignments.height:,} assignments**, **{models.height:,} cumulative models**. "
-                f"{_unembedded:,} models have no finite t-SNE coordinates."
-            ),
-            mo.ui.table(_summary, selection=None),
-        ]
-    )
-    return
-
-
-@app.cell(hide_code=True)
-def _(assignments, model_coordinates, model_ids):
     _counts = (
-        pl.DataFrame({"model_id": model_ids})
+        models.select("model_id")
         .join(
             assignments.group_by("model_id").len(),
             on="model_id",
             how="left",
             maintain_order="left",
-            validate="1:1",
-        )
-        .with_columns(pl.col("len").fill_null(0))
-    )["len"].to_numpy()
+        )["len"]
+        .fill_null(0)
+        .to_numpy()
+    )
     _finite = np.isfinite(model_coordinates).all(axis=1)
     _figure, _axis = plt.subplots(figsize=(7, 5))
     _visible = _finite & (_counts > 0)
@@ -327,7 +327,9 @@ def _(assignments, model_coordinates, model_ids):
             cmap="Blues",
         )
         _figure.colorbar(_histogram[3], ax=_axis, label="Assigned patterns")
-    _axis.scatter(*model_coordinates[_finite].T, s=8, c="gray", alpha=0.5)
+    _axis.scatter(
+        *model_coordinates[_finite].T, s=4, c="#233549", alpha=0.45, linewidths=0
+    )
     _axis.set(
         title="Assignment density at model coordinates",
         xlabel="t-SNE 1",
@@ -338,8 +340,12 @@ def _(assignments, model_coordinates, model_ids):
     mo.vstack(
         [
             mo.md(
-                "Draw a box or Shift-drag a lasso to select models and their assignments. "
-                "Clear the region to include every model, including those without coordinates."
+                f"**{assignments.height:,} filtered hits** · **{models.height:,} models** · "
+                f"**{int((_counts == 0).sum()):,} without filtered hits** · "
+                f"**{int((~_finite).sum()):,} without finite coordinates**\n\n"
+                "Each hit inherits its winning model’s coordinates. Each cohort has independent axes. "
+                "Draw a box or Shift-drag a lasso to select whole models and their filtered hits. "
+                "Press Escape on the plot to include every model, including those without coordinates."
             ),
             roi,
         ]
@@ -363,11 +369,10 @@ def _(selected_model_ids):
     mo.stop(
         not selected_model_ids, mo.md("No models in this region. Clear or redraw it.")
     )
-    model_picker = mo.ui.slider(
-        steps=selected_model_ids,
-        value=selected_model_ids[0],
-        debounce=True,
-        show_value=True,
+    model_picker = mo.ui.dropdown(
+        {str(mid): mid for mid in selected_model_ids},
+        value=str(selected_model_ids[0]),
+        searchable=True,
         label="Global model ID",
     )
     image_power = mo.ui.slider(
@@ -379,46 +384,76 @@ def _(selected_model_ids):
         show_value=True,
         label="Intensity power",
     )
-    mo.vstack([model_picker, image_power])
+    mo.hstack([model_picker, image_power], justify="start")
     return image_power, model_picker
 
 
 @app.cell(hide_code=True)
-def _(image_power, model_picker, models):
+def _(model_picker, models, workflow_root):
     _row = models.filter(pl.col("model_id") == model_picker.value)
-    _image = np.asarray(_row["model"][0].to_numpy())
+    image_generation = int(_row["generation"][0])
+    model_image = model_pixels(workflow_root, image_generation, model_picker.value)
+    return image_generation, model_image
+
+
+@app.cell(hide_code=True)
+def _(image_power, model_picker, model_image, image_generation):
     _figure, _axis = plt.subplots(figsize=(5, 5))
     _plot = _axis.imshow(
-        np.clip(_image, 0, None) ** image_power.value,
+        np.clip(model_image, 0, None) ** image_power.value,
         origin="lower",
         cmap="magma",
         interpolation="none",
     )
     _figure.colorbar(_plot, ax=_axis, label=f"Intensity ** {image_power.value:g}")
-    _axis.set_title(f"Model {model_picker.value}, generation {_row['generation'][0]}")
+    _axis.set_title(f"Model {model_picker.value}, generation {image_generation}")
     plt.close(_figure)
     _figure
     return
 
 
 @app.cell(hide_code=True)
-def _(selected_rows):
-    inspect_frame = mo.ui.run_button(
-        label="Inspect a random selected assignment", disabled=selected_rows.is_empty()
+def _(model_picker, selected_rows):
+    model_hits = selected_rows.filter(pl.col("model_id") == model_picker.value)
+    hit_table = mo.ui.table(
+        model_hits,
+        selection="single",
+        page_size=8,
+        show_column_summaries=False,
+        show_download=False,
+        label=f"Model {model_picker.value} · {len(model_hits):,} filtered winning hits",
     )
-    inspect_frame
-    return (inspect_frame,)
+    mo.vstack(
+        [
+            hit_table,
+            mo.md(
+                "Select a row to inspect that frame, or inspect a random hit from this model. "
+                "The likelihood gap compares candidates retained in the cumulative merge."
+            ),
+        ]
+    )
+    return hit_table, model_hits
 
 
 @app.cell(hide_code=True)
-def _(inspect_frame, selected_rows):
-    mo.stop(not inspect_frame.value)
-    frame_row = selected_rows.sample(1).row(0, named=True)
+def _(hit_table, model_hits):
+    chosen_hits = hit_table.value if len(hit_table.value) else model_hits
+    inspect_frame = mo.ui.run_button(
+        label="Inspect measured frame", disabled=chosen_hits.is_empty()
+    )
+    inspect_frame
+    return chosen_hits, inspect_frame
+
+
+@app.cell(hide_code=True)
+def _(chosen_hits, inspect_frame):
+    mo.stop(not inspect_frame.value or chosen_hits.is_empty())
+    frame_row = chosen_hits.sample(1).row(0, named=True)
     measured_frame = read_frame(frame_row)
     mo.vstack(
         [
             display_frame(measured_frame, frame_row),
-            mo.ui.table(pl.DataFrame([frame_row]), selection=None),
+            mo.ui.table(pl.DataFrame([frame_row]), selection=None, show_download=False),
         ]
     )
     return frame_row, measured_frame
@@ -427,8 +462,13 @@ def _(inspect_frame, selected_rows):
 @app.cell(hide_code=True)
 def _(iteration_dir):
     export_path = mo.ui.text(
-        value=str(iteration_dir / "viewer_selection.parquet"),
-        label="Export path",
+        value=str(
+            Path("assets/results/tsne_2d_emc_viewer")
+            / iteration_dir.parent.name
+            / iteration_dir.name
+            / "selection.parquet"
+        ),
+        label="Export filtered ROI hits to",
         full_width=True,
     )
     export_mode = mo.ui.dropdown(
