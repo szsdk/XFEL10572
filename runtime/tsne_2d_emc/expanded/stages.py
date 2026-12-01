@@ -8,8 +8,8 @@ import numpy as np
 import polars as pl
 from emcclassify import clcc, workflow
 from emcclassify.emc2d import ReconstructionConfig, reconstruct, score
-
 from prepare import ROOT
+
 from xfel10572.emc_source import BEAM, PatternSource
 
 BATCH = 2048
@@ -176,8 +176,8 @@ def embed(root, gen):
         .fill_null(0)
     )
     occupancy.write_csv(stage / "occupancy.csv")
-    summary = dict(
-        attempted=sum(
+    summary = {
+        "attempted": sum(
             len(
                 pl.read_parquet(
                     root / f"iter{i:04d}/quality/*.parquet", columns=["model_id"]
@@ -185,11 +185,11 @@ def embed(root, gen):
             )
             for i in range(gen + 1)
         ),
-        registered=len(ids),
-        occupied=int((occupancy["len"] > 0).sum()),
-        hits=len(assignments),
-        clcc_radius=radius,
-    )
+        "registered": len(ids),
+        "occupied": int((occupancy["len"] > 0).sum()),
+        "hits": len(assignments),
+        "clcc_radius": radius,
+    }
     (stage / "summary.json").write_text(json.dumps(summary, indent=2))
     print(summary, flush=True)
 

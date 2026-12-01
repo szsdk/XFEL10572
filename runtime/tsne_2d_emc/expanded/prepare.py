@@ -41,13 +41,13 @@ def prepare(name):
         )
     rows = pl.concat(parts)
     counts = rows["photons_40_400"]
-    stats = dict(
-        indexed=len(rows),
-        retained_40=counts.sum() / rows["photons_all_good"].sum(),
-        retained_80=rows["photons_80_400"].sum() / rows["photons_all_good"].sum(),
-        zero_40=int((counts == 0).sum()),
-        zero_80=int((rows["photons_80_400"] == 0).sum()),
-    )
+    stats = {
+        "indexed": len(rows),
+        "retained_40": counts.sum() / rows["photons_all_good"].sum(),
+        "retained_80": rows["photons_80_400"].sum() / rows["photons_all_good"].sum(),
+        "zero_40": int((counts == 0).sum()),
+        "zero_80": int((rows["photons_80_400"] == 0).sum()),
+    }
     assert rows["frame_id"].n_unique() == len(rows)
     rows.write_parquet(root / "indexed.parquet")
     rows = rows.filter(pl.col.photons_40_400 > 0)

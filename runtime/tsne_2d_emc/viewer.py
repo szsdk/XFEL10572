@@ -15,6 +15,7 @@ with app.setup(hide_code=True):
     from pathlib import Path
 
     import emcfile as ef
+    import h5py
     import marimo as mo
     import matplotlib.pyplot as plt
     import numpy as np
@@ -41,7 +42,7 @@ def discover_generations(root: Path) -> list[Path]:
 
 
 @app.function(hide_code=True)
-def load_generation(root: Path, generation: int):
+def load_generation(root: Path, generation: int, *, include_images=True):
     """Return cumulative models, aligned model coordinates, and assignments."""
     if generation < 0:
         raise ValueError("Generation must be nonnegative")
@@ -58,7 +59,8 @@ def load_generation(root: Path, generation: int):
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
         raise FileNotFoundError(f"Missing generation inputs: {missing}")
-    models = pl.read_parquet(registries).sort("model_id")
+    columns = None if include_images else ["model_id", "generation"]
+    models = pl.read_parquet(registries, columns=columns).sort("model_id")
     ids = models["model_id"]
     if (
         models.is_empty()
@@ -71,7 +73,7 @@ def load_generation(root: Path, generation: int):
         raise ValueError(
             "Registry model IDs must be unique nonnegative UInt32-compatible integers"
         )
-    if "model" not in models.columns or "generation" not in models.columns:
+    if (include_images and "model" not in models.columns) or "generation" not in models.columns:
         raise ValueError("Registry requires model and generation columns")
     assignments = pl.read_parquet(directory / "max_loglikeli.parquet").sort("hit_id")
     for column in ("hit_id", "model_id"):
@@ -91,16 +93,14 @@ def load_generation(root: Path, generation: int):
     )
     if unknown.height:
         raise ValueError("Assignments reference models outside the cumulative registry")
-    result = ef.read_obj_h5(directory / "loglikeli" / "cl.h5")
-    coordinates = np.asarray(result["tsne"])
+    with h5py.File(directory / "loglikeli" / "cl.h5") as result:
+        coordinates = result["tsne"][:]
+        if "hit_id" in result and not np.array_equal(result["hit_id"][:], assignments["hit_id"]):
+            raise ValueError("Embedding hit_id values do not match sorted assignments")
     if coordinates.shape != (models.height, 2):
         raise ValueError(
             "t-SNE shape does not match the sorted cumulative model registry"
         )
-    if "hit_id" in result and not np.array_equal(
-        np.asarray(result["hit_id"]), assignments["hit_id"].to_numpy()
-    ):
-        raise ValueError("Embedding hit_id values do not match sorted assignments")
     return models, coordinates, assignments
 
 
@@ -174,7 +174,9 @@ def read_frame(row: dict):
     if not GEOMETRY.is_file():
         return None
     det = ef.detector(GEOMETRY)
-    keep = (det.mask == 0) & (np.linalg.norm(det.coor, axis=1) <= 350)
+    inner, outer = (40, 400) if "photons_40_400" in row else (0, 350)
+    radius = np.linalg.norm(det.coor, axis=1)
+    keep = (det.mask == 0) & (radius >= inner) & (radius <= outer)
     image = ef.file_patterns(BEAM / f"emc/bin4/r{row['run']:04d}.emc")[row["emc_id"]]
     return ef.detector_renderer(det[keep]).render(image[keep])
 
@@ -230,7 +232,7 @@ def _(workflow_root):
 @app.cell(hide_code=True)
 def _(generation_picker, workflow_root):
     models, model_coordinates, raw_assignments = load_generation(
-        workflow_root, generation_picker.value
+        workflow_root, generation_picker.value, include_images=False
     )
     model_ids = models["model_id"].to_numpy()
     iteration_dir = workflow_root / f"iter{generation_picker.value:04d}"
@@ -384,18 +386,26 @@ def _(selected_model_ids):
 
 
 @app.cell(hide_code=True)
-def _(image_power, model_picker, models):
+def _(model_picker, models, workflow_root):
     _row = models.filter(pl.col("model_id") == model_picker.value)
-    _image = np.asarray(_row["model"][0].to_numpy())
+    image_generation = int(_row["generation"][0])
+    _registry = workflow_root / "model_registry" / f"iter{image_generation:04d}.parquet"
+    model_image = (pl.scan_parquet(_registry).filter(pl.col.model_id == model_picker.value)
+                   .select("model").collect()["model"][0].to_numpy())
+    return image_generation, model_image
+
+
+@app.cell(hide_code=True)
+def _(image_power, model_picker, model_image, image_generation):
     _figure, _axis = plt.subplots(figsize=(5, 5))
     _plot = _axis.imshow(
-        np.clip(_image, 0, None) ** image_power.value,
+        np.clip(model_image, 0, None) ** image_power.value,
         origin="lower",
         cmap="magma",
         interpolation="none",
     )
     _figure.colorbar(_plot, ax=_axis, label=f"Intensity ** {image_power.value:g}")
-    _axis.set_title(f"Model {model_picker.value}, generation {_row['generation'][0]}")
+    _axis.set_title(f"Model {model_picker.value}, generation {image_generation}")
     plt.close(_figure)
     _figure
     return

@@ -1,14 +1,16 @@
 """Submit or continue a journaled Slurm graph from an immutable code snapshot."""
 
+import fcntl
 import io
 import json
 import os
-from pathlib import Path
 import shlex
 import subprocess
 import tarfile
+from pathlib import Path
 
 from prepare import ROOT
+
 from xfel10572.emc_source import SAMPLES
 
 
@@ -17,7 +19,17 @@ def submit():
     gate = json.loads((root / "pilot/iter0000/summary.json").read_text())
     if gate["hits"] != 1024 or gate["occupied"] < 2:
         raise ValueError(f"Pilot did not pass: {gate}")
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    ledger = root / "jobs.jsonl"
+    entries = (
+        [json.loads(line) for line in ledger.read_text().splitlines()]
+        if ledger.exists()
+        else []
+    )
+    sha = (
+        entries[0]["commit"]
+        if entries
+        else subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    )
     snapshot = root / "code" / sha
     if not snapshot.exists():
         archive = subprocess.check_output(
@@ -37,14 +49,9 @@ def submit():
         (snapshot / ".venv").symlink_to(Path(".venv").resolve())
     env = dict(os.environ, XFEL_EXPANDED_ROOT=str(root))
     env.pop("TMPDIR", None)
-    ledger = root / "jobs.jsonl"
-    jobs = {}
-    if ledger.exists():
-        for line in ledger.read_text().splitlines():
-            item = json.loads(line)
-            jobs[item["sample"], item["gen"], item["stage"]] = item["job"]
-            if item["commit"] != sha:
-                raise ValueError("Continue with the recorded submission commit")
+    jobs = {
+        (item["sample"], item["gen"], item["stage"]): item["job"] for item in entries
+    }
     for sample in SAMPLES:
         dependency = None
         for gen in range(5):
@@ -82,15 +89,15 @@ def submit():
                     .split(";")[0]
                 )
                 assert job.isdigit()
-                record = dict(
-                    sample=sample,
-                    gen=gen,
-                    stage=stage,
-                    job=job,
-                    depends_on=dependency,
-                    commit=sha,
-                    command=shlex.join(cmd),
-                )
+                record = {
+                    "sample": sample,
+                    "gen": gen,
+                    "stage": stage,
+                    "job": job,
+                    "depends_on": dependency,
+                    "commit": sha,
+                    "command": shlex.join(cmd),
+                }
                 with ledger.open("a") as out:
                     out.write(json.dumps(record) + "\n")
                     out.flush()
@@ -100,4 +107,6 @@ def submit():
 
 
 if __name__ == "__main__":
-    submit()
+    with (ROOT / "submission.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        submit()
