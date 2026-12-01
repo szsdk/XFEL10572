@@ -33,7 +33,10 @@ def profile():
                 pl.Series("low_signal", weak),
                 pl.lit(med).alias("low_signal_cut"),
             )
-            stats_table.write_parquet(out / f"frames{run:04d}.parquet")
+            # Strip dominance is assessed on the surviving support in datasets.py.
+            stats_table.drop("isolated_strips", "strip_occupancy").write_parquet(
+                out / f"frames{run:04d}.parquet"
+            )
             loc = np.repeat(np.arange(rows.height), raw.multi)[events]
             hit = pl.DataFrame(
                 {
