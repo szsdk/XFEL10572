@@ -446,10 +446,10 @@ def _(hit_table, model_hits):
 
 
 @app.cell(hide_code=True)
-def _(chosen_hits, inspect_frame):
+def _(chosen_hits, inspect_frame, workflow_root):
     mo.stop(not inspect_frame.value or chosen_hits.is_empty())
     frame_row = chosen_hits.sample(1).row(0, named=True)
-    measured_frame = read_frame(frame_row)
+    measured_frame = read_frame(frame_row, workflow_root)
     mo.vstack(
         [
             display_frame(measured_frame, frame_row),
