@@ -53,3 +53,15 @@ MPLBACKEND=Agg .venv/bin/python "$study/compare.py" --generation 4
 ```
 
 The viewer loads IDs and coordinates for all registered models, then reads the selected image on demand. A measured frame preview uses the same annulus as the chosen workflow. The comparison command requires a verified summary for every cohort at the selected generation. It writes a PDF with the four most occupied models per cohort, a cross-cohort CSV, per-model coordinates and brightness/occupancy summaries, and frame counts by run, pump, fluence, delay and model. The `--pilot` flag exercises the same report and image readers on held-out pilot hits.
+
+## Completed expanded runs
+
+All 96 manifest jobs completed successfully. The final registries contain all 2,304 attempted averages per cohort. Winning models number 2,240 for the 20–70 bipyramids, 2,292 for the 30–100 bipyramids, 2,303 for the core-shell nanorods and 2,301 for the spheres. The largest class accounts for 0.59%, 0.43%, 0.35% and 0.41% of the respective cohorts. Each map was fitted separately. Its axes have no shared orientation across samples.
+
+After running the generation 4 comparison above, run the following in the same project environment to verify the viewer inputs and package the results.
+
+```bash
+MPLBACKEND=Agg .venv/bin/python runtime/tsne_2d_emc/expanded/package_results.py
+```
+
+The delivery includes a reconstruction registry, full-hit assignments, model and pattern embeddings, quality metrics and occupancy for each of the five generations. The frame metadata in each cohort's `selection.parquet` joins to any generation by matching `frame_id` to `hit_id`. The final `condition_counts.parquet` gives counts by run, pump state, fluence, delay and model. Extract files together, preserving their directory structure, and point the viewer's `--workflow-root` to the extracted cohort directory.
