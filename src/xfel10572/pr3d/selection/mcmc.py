@@ -18,7 +18,7 @@ def split_rhat(values):
     return np.where((within == 0) & (between == 0), 1.0, result)
 
 
-def fit_counts(likelihood: Likelihood, counts, seed):
+def fit_counts(likelihood: Likelihood, counts, seed, starts=None):
     """Warm multiple starts, then sample a fixed symmetric MH proposal."""
     config = likelihood.config
     n_frames = len(counts)
@@ -28,8 +28,23 @@ def fit_counts(likelihood: Likelihood, counts, seed):
     if not bool(cp.all(photons > 0)):
         raise ValueError("Cannot fit an empty diffraction frame")
     frames = cp.repeat(cp.arange(n_frames, dtype=cp.int32), n_chains)
-    params, quats, tip, coarse = likelihood.global_search(data, photons, seed)
+    if starts is None:
+        params, quats, tip, coarse = likelihood.global_search(data, photons, seed)
+    else:
+        starts = np.asarray(starts, dtype=np.float64)
+        if starts.shape != (n_frames, n_chains, 8) or not np.isfinite(starts).all():
+            raise ValueError("Expected finite length, diameter, background, quaternion and tip starts")
+        flat = starts.reshape(-1, 8)
+        params, quats = flat[:, :3].copy(), flat[:, 3:7].copy()
+        tip = flat[:, 7].astype(np.int32)
+        if np.any((tip != flat[:, 7]) | (tip < 0) | (tip >= len(likelihood.tip_ratios))):
+            raise ValueError("Invalid starting tip index")
+        limit = np.asarray([likelihood.length, likelihood.diameter, likelihood.background])
+        if np.any((params < limit[:, 0]) | (params > limit[:, 1])):
+            raise ValueError("Starting parameters outside the model bounds")
+        coarse = None
     score, total = likelihood.scores(data, photons, frames, params, quats, tip)
+    initial_score = score.reshape(n_frames, n_chains).copy()
     best = score.copy()
     best_params, best_quats, best_tip, best_total = (
         params.copy(), quats.copy(), tip.copy(), total.copy()
@@ -89,6 +104,10 @@ def fit_counts(likelihood: Likelihood, counts, seed):
         "params": best_params[winner], "quats": best_quats[winner], "tip": best_tip[winner],
         "best_score": best[winner], "norm": best_total[winner],
         "chain_best_score": best.reshape(n_frames, n_chains),
+        "chain_best_states": np.column_stack((best_params, best_quats, best_tip, best)).reshape(
+            n_frames, n_chains, 9
+        ),
+        "initial_score": initial_score,
         "acceptance": (accepted / config["draws"]).reshape(n_frames, n_chains),
         "winner": picked,
     }
