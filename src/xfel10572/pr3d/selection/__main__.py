@@ -8,20 +8,13 @@ import numpy as np
 import polars as pl
 
 from xfel10572.pr3d.inputs import DEFAULT_RELEASE, InputRelease
+from .pipeline import chunk_rows
 from .provenance import HERE, binding, publish
 from .quality import Quality
 
 ROOT = HERE.parents[3]
 CONFIG = ROOT / "runtime/pr_assisted_3d/selection/config.json"
 STAGES = ("quality", "emc", "score", "candidates", "fit", "select", "audit")
-
-
-def chunk_rows(frames, index, chunks):
-    if not 0 <= index < chunks:
-        raise ValueError(f"Chunk {index} outside 0..{chunks - 1}")
-    start = len(frames) * index // chunks
-    stop = len(frames) * (index + 1) // chunks
-    return frames.slice(start, stop - start)
 
 
 def quality(args, conf, release, root):
