@@ -51,14 +51,14 @@ The dispatcher requires four successful pilot exits and each pilot's held-out va
 
 ## Browse the new results
 
-After the first cumulative registry, likelihood assignments and embedding exist, open the viewer with
+All five generations are available. Open the viewer on this release with
 
 ```bash
 source runtime/tsne_2d_emc/env.sh
 .venv/bin/marimo run runtime/tsne_2d_emc/viewer.py -- --results-root assets/results/tsne_2d_emc/cleanup-v2-reject388-r40-400
 ```
 
-Each sample and generation exposes its model registry, occupancy, frame-level assignments and inherited pattern coordinates. The final comparison matches old and new partitions by retained canonical ID. The model-245 report distinguishes the refitted slot from the model with the largest overlap with its old G4 winners. Fixed-aperture contrasts use the CNI-149 geometry. Rotation and population changes can shift those contrasts during refitting.
+Launching without a root argument also exposes a classification selector for browsing the expanded reference, v2 baseline and reject388 release when installed. Each sample and generation exposes its model registry, occupancy, frame-level assignments and inherited pattern coordinates. The final comparison matches old and new partitions by retained canonical ID. Measured contrasts, assignment agreement, validation results and Slurm accounting are summarized in `RESULTS.md`.
 
 Once G4 training lists exist for all four cohorts, run `.venv/bin/python runtime/tsne_2d_emc/reject388/audit_training.py` from the project root with the environment above. The resulting `training-coverage.csv` counts rows and distinct retained IDs in each generation. Follow-up neighborhoods can share frames across fits.
 

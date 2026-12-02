@@ -206,27 +206,38 @@ def display_frame(frame, row: dict):
 @app.cell(hide_code=True)
 def _():
     pinned_root = mo.cli_args().get("workflow-root")
+    results_root = mo.cli_args().get("results-root")
+    _releases = {
+        "Expanded reference": RESULTS / "expanded-r40-400",
+        "v2 sample masks": RESULTS / "cleanup-v2-r40-400",
+        "v2 sample masks · 388 frames excluded": RESULTS / "cleanup-v2-reject388-r40-400",
+    }
+    _available = {label: path for label, path in _releases.items() if path.is_dir()}
+    release_picker = mo.ui.dropdown(
+        _available or _releases,
+        value=next(iter(_available or _releases)),
+        label="Classification",
+    )
     cohort_picker = mo.ui.dropdown(
         {name: key for key, name in SAMPLES.items()},
         value=SAMPLES["bp30"],
         label="Gold sample",
     )
-    mo.vstack(
-        [
-            mo.md("# XFEL10572 · 2D EMC averages"),
-            mo.md(f"Workflow: `{pinned_root}`") if pinned_root else cohort_picker,
-        ]
-    )
-    return cohort_picker, pinned_root
+    if pinned_root:
+        _controls = [mo.md(f"Workflow `{pinned_root}`")]
+    else:
+        _release = mo.md(f"Classification `{results_root}`") if results_root else release_picker
+        _controls = [_release, cohort_picker]
+    mo.vstack([mo.md("# XFEL10572 · 2D EMC averages"), *_controls])
+    return cohort_picker, pinned_root, release_picker, results_root
 
 
 @app.cell(hide_code=True)
-def _(cohort_picker, pinned_root):
+def _(cohort_picker, pinned_root, release_picker, results_root):
     workflow_root = (
         Path(pinned_root)
         if pinned_root
-        else Path(mo.cli_args().get("results-root") or RESULTS / "expanded-r40-400")
-        / cohort_picker.value
+        else Path(results_root or release_picker.value) / cohort_picker.value
     )
     return (workflow_root,)
 
