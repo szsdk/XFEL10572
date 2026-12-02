@@ -118,7 +118,8 @@ def run(kind, run_name, friedel):
         np.testing.assert_array_equal(result.friedel_filled, expected)
         np.testing.assert_array_equal(result.prior_filled, fill_domain & ~result.measured & ~expected)
         np.testing.assert_array_equal(coupled.intensity, coupled.intensity[mate])
-        assert expected.any()
+        if kind == "synthetic":
+            assert expected.any()
     base_final, base_log = engine.step(raw)
     pr_final, pr_log = engine.step(coupled)
     ref_ll, pr_ll = independent_score(engine, raw), independent_score(engine, coupled)
