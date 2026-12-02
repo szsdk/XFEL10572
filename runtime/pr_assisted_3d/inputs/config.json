@@ -1,0 +1,16 @@
+{
+  "sample_key": "bp30",
+  "sample_label": "Au bipyramids 30-100",
+  "partition_salt": "xfel10572-pr3d-inputs-v1",
+  "default_radius": [40, 400],
+  "inventory_frames": 155867,
+  "excluded_frames": 106,
+  "global_excluded_frames": 388,
+  "reviewed_releases": {
+    "tsne_2d_emc/cleanup-v2-reject388-r40-400/inputs.json": "5ac0b6d8b4a91536c0522ee5ff61d66eb47187860bcab109d0d3cc557e555412",
+    "bin4_cleanup/v2/release.json": "20e0154447d07959faec3a846fa2f2f97348612115f686d3e518b1235b2454d9",
+    "bin4_cleanup/v3/asic-decisions.parquet": "ce528da37973d33d3f80df6288db06bf76570b74b438880e1074f36dd36ccc15"
+  },
+  "run_log_sha256": "3ed0b256906615c4b46dc8b8dc3e24f29d9b56cfa6b3d50de384526882423fec",
+  "run_database_sha256": "a2a50e721232a8c83273ababb321ed8d5007c9a8cb0506e01cc1053af8201b2d"
+}
