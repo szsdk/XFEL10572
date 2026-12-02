@@ -12,7 +12,7 @@ from xfel10572.pr3d.selection.fitting import MODEL_KEYS, SOURCES, axes
 from xfel10572.pr3d.selection.mcmc import fit_counts
 from xfel10572.pr3d.selection.model import Likelihood
 from xfel10572.pr3d.selection.pipeline import chunk_rows, products
-from xfel10572.pr3d.selection.provenance import binding, publish
+from xfel10572.pr3d.selection.provenance import RECEIPT, binding, publish, verify
 
 
 def main():
@@ -20,6 +20,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("stream", choices=("A", "B"))
     parser.add_argument("--chunk", type=int, default=0)
+    parser.add_argument("--recover-states", type=Path)
     args = parser.parse_args()
     root = args.output.resolve() / args.stream
     config = json.loads(Path("runtime/pr_assisted_3d/selection/config.json").read_text())
@@ -43,10 +44,20 @@ def main():
     model_config = {k: config[k] for k in MODEL_KEYS}
     model_config.update(length_nm=[52.0, 150.0], diameter_nm=[16.0, 49.0])
     model_seed = seed + 17 * args.chunk
-    spec = binding("bounds", release, dict(model=model_config, seed=model_seed, max_per_cell=12,
+    previous = root / f"bounds-{args.chunk:03d}"
+    dest = previous
+    stage, upstream = "bounds", paths
+    if args.recover_states is not None:
+        verify(previous)
+        dest = args.recover_states / args.stream / previous.name
+        stage, upstream = "bounds-recovery", [*paths, previous]
+        old = json.loads((previous / RECEIPT).read_text())["binding"]["config"]
+        if old["model"] != model_config or old["seed"] != model_seed:
+            raise ValueError("Recovery must use the original third-fit configuration and seed")
+    spec = binding(stage, release, dict(model=model_config, seed=model_seed, max_per_cell=12,
                                            chunks=8), args.stream, args.chunk,
-                   [*SOURCES, Path(__file__)], paths)
-    with publish(root / f"bounds-{args.chunk:03d}", spec) as work:
+                   [*SOURCES, Path(__file__)], upstream)
+    with publish(dest, spec) as work:
         if work is None:
             return
         sparse, detector, ids = source.read(rows)
@@ -61,7 +72,7 @@ def main():
         angle = np.rad2deg(np.arccos(
             np.clip(np.abs(np.sum(alt_axis * reference_axis, axis=1)), 0, 1)
         ))
-        rows.select("frame_id", "polar", "brightness", "length_nm", "diameter_nm").with_columns(
+        paired = rows.select("frame_id", "polar", "brightness", "length_nm", "diameter_nm").with_columns(
             alternative_length_nm=pl.Series(result["params"][:, 0]),
             alternative_diameter_nm=pl.Series(result["params"][:, 1]),
             alternative_abs_axis_z=pl.Series(np.abs(alt_axis[:, 2])),
@@ -69,7 +80,19 @@ def main():
             log_likelihood_change=pl.Series(
                 result["best_score"] - rows["best_log_likelihood_no_exposure"].to_numpy()
             ),
-        ).write_parquet(work / "paired.parquet")
+        )
+        paired.write_parquet(work / "paired.parquet")
+        if args.recover_states is not None:
+            original = pl.read_parquet(previous / "paired.parquet")
+            if not paired.select("frame_id").equals(original.select("frame_id")):
+                raise ValueError("Recovered third-fit frame identities differ")
+            # GPU reductions can move annealed paths. Preserve the archived
+            # summary as independent evidence even when a replay differs.
+            np.savez_compressed(
+                work / "states.npz", frame_id=ids, draws=result["samples"],
+                best=np.column_stack((result["params"], result["quats"],
+                                      result["tip"], result["best_score"])),
+            )
 
 
 if __name__ == "__main__":
