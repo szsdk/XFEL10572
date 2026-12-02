@@ -1,0 +1,12 @@
+{
+  "size": 33,
+  "voxel_size": 26.0,
+  "seed": 96213,
+  "sampling": "sobol",
+  "rotations": [16,16,32,32,64,64],
+  "beta": [0.01,0.02,0.04,0.08,0.16,0.32],
+  "fit_fluence_from": 2,
+  "rotation_batch": 4,
+  "friedel": true,
+  "floor": 1e-12
+}
