@@ -524,6 +524,8 @@ def freeze(assets, out, config_file):
         "Partition eligibility differs from the confirmed scheduled pump-off criteria",
     )
 
+    eligible_runs = set(inventory.filter(eligible)["run"])
+    runs_without_eligible_frames = sorted(set(full["run"]) - eligible_runs)
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".inputs-", dir=out.parent) as tmp:
         stage = Path(tmp) / "release"
@@ -538,9 +540,7 @@ def freeze(assets, out, config_file):
             rows = inventory.filter(
                 pl.col.partition == partition, pl.col.stream.eq_missing(stream)
             )
-            require(
-                rows["run"].n_unique() == len(per_run), f"{name} lost at least one run"
-            )
+            require(set(rows["run"]) == eligible_runs, f"{name} lost an eligible run")
             rows.drop("excluded_asic72").write_parquet(stage / name)
             partitions[name] = {
                 "frames": rows.height,
@@ -577,6 +577,7 @@ def freeze(assets, out, config_file):
                 ~pl.col.excluded_asic72 & pl.col.pump_laser_on.is_null()
             ).height,
             "ground_state_frames": sum(p["frames"] for p in partitions.values()),
+            "runs_without_eligible_frames": runs_without_eligible_frames,
             "decoded_count_probes": probes,
             "decoded_evaluation_probes": 0,
         }
@@ -604,7 +605,7 @@ def main():
         out.resolve().is_relative_to(args.assets.resolve()),
         "Output must be under assets/",
     )
-    freeze(args.assets.absolute(), out.absolute(), args.config.resolve())
+    freeze(args.assets.resolve(), out.absolute(), args.config.resolve())
 
 
 if __name__ == "__main__":
