@@ -62,6 +62,7 @@ class PhaseResult:
     support: np.ndarray
     measured: np.ndarray
     prior_filled: np.ndarray
+    friedel_filled: np.ndarray
     diagnostics: dict
 
 
@@ -190,6 +191,7 @@ def phase(intensity, coverage, *, background, constraints: Constraints,
         "measured_sites": int(measured.sum()),
         "friedel_only_sites": int((constrained & ~measured).sum()),
         "prior_filled_sites": int(filled.sum()),
+        "friedel_filled_sites": 0,
         "unfilled_sites": int((~measured & ~filled).sum()),
         "support_sites": int(support.sum()),
         "background_clipped_sites": int((residual < 0).sum()),
@@ -200,4 +202,4 @@ def phase(intensity, coverage, *, background, constraints: Constraints,
         "measured_shell_power_before": power.tolist(),
         "measured_shell_power_after": after.tolist(),
     }
-    return PhaseResult(next_model, current, projected, support, measured, filled, diagnostics)
+    return PhaseResult(next_model, current, projected, support, measured, filled, np.zeros_like(filled), diagnostics)

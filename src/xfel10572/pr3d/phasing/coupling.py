@@ -12,11 +12,13 @@ def assist(state, *, constraints: Constraints, coupling: Coupling, seed: int,
     """Return (EMC state for next step, PR result or None).
 
     Pass the *completed* M-step state, and the engine's config.friedel flag.
-    A pooled engine must supply its pre-pooling exposure. Preserve the last
-    EMC value at sites left free by the chosen inpainting domain.
+    Pooled runs need pre-pooling exposure from State.direct_coverage or the
+    explicit argument. Sites left free keep their incoming coherent estimate.
     """
     if not coupling.due(state.iteration):
         return state, None
+    if direct_coverage is None:
+        direct_coverage = getattr(state, "direct_coverage", None)
     if friedel_pooled and direct_coverage is None:
         raise ValueError("Friedel-pooled EMC needs pre-pooling detector coverage")
     coverage = state.coverage if direct_coverage is None else direct_coverage
@@ -26,11 +28,20 @@ def assist(state, *, constraints: Constraints, coupling: Coupling, seed: int,
     used = result.measured | result.prior_filled
     updated[used] = result.coherent_next[used]
     if friedel_pooled:
-        # Keep the engine's imposed symmetry. A direct observation takes
-        # precedence over a free mate, including on the fill-domain boundary.
+        # A direct observation takes precedence over an unobserved mate,
+        # including across the inpainting boundary. Average numerical FFT
+        # roundoff across pairs measured on both sides.
         mate = np.s_[::-1, ::-1, ::-1]
-        one_sided = result.measured & ~result.measured[mate]
-        updated[mate][one_sided] = updated[one_sided]
-        if not np.allclose(updated, updated[mate], rtol=2e-6, atol=1e-12):
-            raise ValueError("pooled EMC requires symmetric model and inpainting domain")
+        if not np.array_equal(fill_domain, fill_domain[mate]):
+            raise ValueError("pooled EMC requires a symmetric inpainting domain")
+        result.friedel_filled = ~result.measured & result.measured[mate]
+        updated[result.friedel_filled] = updated[mate][result.friedel_filled]
+        updated = (updated + updated[mate]) / 2
+        result.prior_filled &= ~result.friedel_filled
+        result.diagnostics.update(
+            friedel_filled_sites=int(result.friedel_filled.sum()),
+            prior_filled_sites=int(result.prior_filled.sum()),
+            unfilled_sites=int((~result.measured & ~result.prior_filled & ~result.friedel_filled).sum()),
+        )
+    result.coherent_next = updated
     return replace(state, intensity=updated), result

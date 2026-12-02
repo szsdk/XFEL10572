@@ -86,7 +86,7 @@ def measured():
                       loader_sha256=sha(inspect.getfile(InputRelease))), {}
 
 
-def run(kind, run_name):
+def run(kind, run_name, friedel):
     if Path(run_name).name != run_name or run_name in ("", ".", ".."):
         raise ValueError("choose a new run directory name")
     root = Path("assets/results/pr_assisted_3d/rebuild-v1/phasing") / run_name
@@ -94,7 +94,7 @@ def run(kind, run_name):
         raise FileExistsError(root)
     config = Config(size=23, voxel_size=19 if kind == "measured" else 1, seed=916,
                     beta=(0.5, 0.7, 1.0), rotations=(24, 24, 24),
-                    sampling="octahedral", friedel=False, rotation_batch=4)
+                    sampling="octahedral", friedel=friedel, rotation_batch=4)
     data, inputs, extra = measured() if kind == "measured" else synthetic(config)
     engine = Engine(data, config)
     constraints = Constraints(support_radius=6, raar_steps=36, er_steps=14)
@@ -110,6 +110,15 @@ def run(kind, run_name):
                              fill_domain=fill_domain, friedel_pooled=config.friedel)
     np.testing.assert_array_equal(coupled.coverage, raw.coverage)
     np.testing.assert_array_equal(coupled.fluence, raw.fluence)
+    np.testing.assert_array_equal(result.measured, raw.direct_coverage > 0)
+    np.testing.assert_array_equal(result.coherent_next, coupled.intensity)
+    if friedel:
+        mate = np.s_[::-1, ::-1, ::-1]
+        expected = ~result.measured & result.measured[mate]
+        np.testing.assert_array_equal(result.friedel_filled, expected)
+        np.testing.assert_array_equal(result.prior_filled, fill_domain & ~result.measured & ~expected)
+        np.testing.assert_array_equal(coupled.intensity, coupled.intensity[mate])
+        assert expected.any()
     base_final, base_log = engine.step(raw)
     pr_final, pr_log = engine.step(coupled)
     ref_ll, pr_ll = independent_score(engine, raw), independent_score(engine, coupled)
@@ -120,6 +129,7 @@ def run(kind, run_name):
     root.mkdir(parents=True, exist_ok=False)
     sparse.save_npz(root / "counts.npz", data.counts)
     np.savez_compressed(root / "pilot.npz", frame_id=data.frame_id, pixel_id=data.pixel_id,
+                        direct_coverage=raw.direct_coverage, friedel_filled=result.friedel_filled,
                         q=data.q, exposure=data.exposure, background=data.background,
                         coherent_pre=raw.intensity, coverage=raw.coverage, fluence=raw.fluence,
                         coherent_next=coupled.intensity, density=result.density, support=result.support,
@@ -145,5 +155,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kind", choices=("synthetic", "measured"))
     parser.add_argument("--run", required=True)
+    parser.add_argument("--friedel", action="store_true", help="pool mates in the EMC M-step")
     args = parser.parse_args()
-    run(args.kind, args.run)
+    run(args.kind, args.run, args.friedel)
