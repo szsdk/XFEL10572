@@ -53,8 +53,8 @@ fitted fluence. The parametric fit tables retain these diagnostics separately.
   strata. Embeddings support review without manual picking. The historical
   studies supplied method ideas and numerical hypotheses. The release receipts
   bind every reused upstream artifact to this rebuild.
-- The model is a homogeneous, axially symmetric in shape under the D5h point
-  group, straight pentagonal bipyramid with equal flat tips. Tip-to-equator
+- The model is a straight, homogeneous pentagonal bipyramid with D5h
+  symmetry and equal flat tips. Tip-to-equator
   diameter ratios are 0.1, 0.2 or 0.3. Diameter is twice the circumradius of
   the pentagon. An affine mapping scales axial length and equatorial diameter
   in nm independently. Reciprocal coordinates are converted to cycles/nm
@@ -110,7 +110,7 @@ fitted fluence. The parametric fit tables retain these diagnostics separately.
 | Reserved reconstruction | 19,355 | 19,448 |
 
 The five seed polar counts are 17, 19, 35, 76, 98 and 16, 13, 36, 69, 89
-in A and B. Selected median fitter diameters are 28.5 and 28.7 nm, and median
+in A and B. Selected median fitted diameters are 28.5 and 28.7 nm, and median
 annular counts are 1,117 and 1,086. The median predicted excluded coherent
 signal is about 22% in each stream, varying with orientation. A tighter
 length window reduced the still-unbalanced eligible pools to 303 and 335.
