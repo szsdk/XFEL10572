@@ -52,11 +52,12 @@ def submit():
         if ledger.exists()
         else []
     )
-    sha = (
-        entries[0]["commit"]
-        if entries
-        else subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    )
+    if entries:
+        sha = entries[0]["commit"]
+    elif Path.cwd().parent == root / "code":
+        sha = Path.cwd().name
+    else:
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     snapshot = freeze(sha)
     env = dict(os.environ)
     env.pop("TMPDIR", None)
