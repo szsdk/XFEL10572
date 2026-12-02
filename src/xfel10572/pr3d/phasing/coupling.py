@@ -32,7 +32,7 @@ def assist(state, *, constraints: Constraints, coupling: Coupling, seed: int,
         # including across the inpainting boundary. Average numerical FFT
         # roundoff across pairs measured on both sides.
         mate = np.s_[::-1, ::-1, ::-1]
-        if not np.array_equal(fill_domain, fill_domain[mate]):
+        if fill_domain is not None and not np.array_equal(fill_domain, np.asarray(fill_domain)[mate]):
             raise ValueError("pooled EMC requires a symmetric inpainting domain")
         result.friedel_filled = ~result.measured & result.measured[mate]
         updated[result.friedel_filled] = updated[mate][result.friedel_filled]

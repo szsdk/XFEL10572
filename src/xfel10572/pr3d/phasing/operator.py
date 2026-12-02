@@ -109,7 +109,7 @@ def phase(intensity, coverage, *, background, constraints: Constraints,
     All learned state is local to this invocation.
     """
     observed = np.asarray(intensity, dtype=np.float32)
-    weights = np.asarray(coverage, dtype=np.float32)
+    weights = np.asarray(coverage, dtype=np.float64)
     bg = np.asarray(background, dtype=np.float32)
     shape = observed.shape
     if len(shape) != 3 or len(set(shape)) != 1 or shape[0] % 2 != 1:
@@ -135,13 +135,17 @@ def phase(intensity, coverage, *, background, constraints: Constraints,
 
     # Pool counts/exposures at Friedel mates for the modulus constraint. A
     # one-sided observation constrains both amplitudes but counts only once.
-    w = weights / weights.max()
-    numerator = w * coherent
     reverse = np.s_[::-1, ::-1, ::-1]
-    pair_weight = w + w[reverse]
-    constrained = pair_weight > 0
-    target = np.sqrt(np.divide(numerator + numerator[reverse], pair_weight,
-                               out=np.zeros_like(w), where=constrained))
+    pair_max = np.maximum(weights, weights[reverse])
+    constrained = pair_max > 0
+    # EMC posterior exposure can be subnormal. Local normalization preserves
+    # a lone weak observation, including when its Friedel mate has no exposure.
+    w = np.divide(weights, pair_max, out=np.zeros_like(weights), where=constrained)
+    numerator = w * coherent
+    mean_i = np.divide(numerator + numerator[reverse], w + w[reverse],
+                       out=np.zeros_like(w), where=constrained)
+    target = np.sqrt(mean_i).astype(np.float32)
+    del pair_max, w, numerator, mean_i
     n = shape[0]
     axis = np.arange(n, dtype=np.float32) - n // 2
     radius = np.sqrt(axis[:, None, None]**2 + axis[None, :, None]**2 + axis**2)
