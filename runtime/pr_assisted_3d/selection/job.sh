@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 027
 source runtime/tsne_2d_emc/env.sh
-if [[ -n ${CUDA_VISIBLE_DEVICES:-} ]]; then
+if [[ "$1" == emc || "$1" == score || "$1" == fit ]]; then
     module load maxwell cuda/12.3
     nvidia-smi -L
 fi
