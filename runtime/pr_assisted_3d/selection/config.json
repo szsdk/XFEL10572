@@ -1,0 +1,54 @@
+{
+  "seed": 10572154,
+  "quality_chunks": 8,
+  "emc_shards": 2,
+  "emc_training_per_shard": 1200,
+  "emc_models_per_shard": 5,
+  "emc_iterations": 36,
+  "score_chunks": 8,
+  "fit_frames_per_stream": 4800,
+  "fit_chunks": 48,
+  "wavelength_nm": 0.20664032,
+  "length_nm": [
+    70.0,
+    130.0
+  ],
+  "diameter_nm": [
+    20.0,
+    45.0
+  ],
+  "tip_ratios": [
+    0.1,
+    0.2,
+    0.3
+  ],
+  "log10_background": [
+    -10.0,
+    -3.0
+  ],
+  "reference_diameter_fraction": 0.5,
+  "fft_grid": 512,
+  "fft_real_samples_per_length": 100,
+  "search_templates": 16384,
+  "chains": 4,
+  "warmup": 280,
+  "draws": 400,
+  "thin": 5,
+  "goal_seeds_per_stream": 500,
+  "selection": {
+    "length_nm": [
+      72.0,
+      122.0
+    ],
+    "diameter_half_width_nm": 5.0,
+    "max_length_interval_nm": 27.0,
+    "max_diameter_interval_nm": 5.0,
+    "max_local_axis_q90_deg": 12.0,
+    "min_chain_acceptance": 0.05,
+    "max_refit_axis_change_deg": 20.0,
+    "max_refit_length_change_nm": 22.0,
+    "max_refit_diameter_change_nm": 4.0,
+    "max_end_on_share": 0.4,
+    "max_frames_per_train": 2
+  }
+}
