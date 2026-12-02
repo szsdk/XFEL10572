@@ -68,8 +68,10 @@ def synthetic(config):
 
 
 def measured():
-    from xfel10572.pr3d.inputs import InputRelease
+    from xfel10572.pr3d.inputs import DEFAULT_RELEASE, InputRelease, verify_sha256
 
+    verify_sha256(DEFAULT_RELEASE / "manifest.json",
+                  "14da8a7b91e7c68959a9ea559515ec8f8e06649b24858aeac106208dc167dd75")
     release = InputRelease()
     source = release.open("reconstruction", "A", binning=4, radius=(40, 180))
     ordered = source.frames.sort("run", "train_id", "pulse_id")
@@ -120,6 +122,12 @@ def run(kind, run_name, friedel):
         np.testing.assert_array_equal(coupled.intensity, coupled.intensity[mate])
         if kind == "synthetic":
             assert expected.any()
+    shell = np.rint(radius[result.measured]).astype(int)
+    before = np.bincount(shell, weights=raw.intensity[result.measured])
+    after = np.bincount(shell, weights=coupled.intensity[result.measured])
+    np.testing.assert_allclose(before, after, rtol=2e-6, atol=1e-12)
+    positive = before > 0
+    actual_drift = float(np.max(np.abs(after[positive]/before[positive] - 1)))
     base_final, base_log = engine.step(raw)
     pr_final, pr_log = engine.step(coupled)
     ref_ll, pr_ll = independent_score(engine, raw), independent_score(engine, coupled)
@@ -139,7 +147,7 @@ def run(kind, run_name, friedel):
     report = dict(kind=kind, inputs=inputs, frames=len(data.frame_id), pixels=len(data.pixel_id),
                   photons=int(data.counts.sum()), config=asdict(config), constraints=asdict(constraints),
                   coupling=asdict(coupling), phase_seed=614, first=first_log, fork=fork_log,
-                  phase=result.diagnostics, emc_next=base_log, assisted_next=pr_log,
+                  phase=result.diagnostics, actual_shell_max_relative_drift=actual_drift, emc_next=base_log, assisted_next=pr_log,
                   independently_scored={"emc": ref_ll, "assisted": pr_ll},
                   command=sys.argv, python=platform.python_version(), numpy=np.__version__, scipy=scipy.__version__,
                   git_head=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
