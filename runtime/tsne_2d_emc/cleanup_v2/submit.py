@@ -9,9 +9,35 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from prepare import ROOT
+from study import JOB_PREFIX, ROOT, STUDY
 
 from xfel10572.emc_source import SAMPLES
+
+
+def freeze(sha):
+    snapshot = ROOT / "code" / sha
+    if not snapshot.exists():
+        archive = subprocess.check_output(
+            [
+                "git",
+                "archive",
+                sha,
+                "src",
+                "runtime/tsne_2d_emc",
+                "pyproject.toml",
+                "uv.lock",
+            ]
+        )
+        snapshot.mkdir(parents=True)
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(snapshot, filter="data")
+        (snapshot / "assets").symlink_to(Path("assets").resolve())
+        (snapshot / ".venv").symlink_to(Path(".venv").resolve())
+        for path in snapshot.rglob("*"):
+            if not path.is_symlink():
+                path.chmod(path.stat().st_mode & ~0o222)
+        snapshot.chmod(snapshot.stat().st_mode & ~0o222)
+    return snapshot
 
 
 def submit():
@@ -31,24 +57,7 @@ def submit():
         if entries
         else subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     )
-    snapshot = root / "code" / sha
-    if not snapshot.exists():
-        archive = subprocess.check_output(
-            [
-                "git",
-                "archive",
-                sha,
-                "src",
-                "runtime/tsne_2d_emc",
-                "pyproject.toml",
-                "uv.lock",
-            ]
-        )
-        snapshot.mkdir(parents=True)
-        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-            tar.extractall(snapshot, filter="data")
-        (snapshot / "assets").symlink_to(Path("assets").resolve())
-        (snapshot / ".venv").symlink_to(Path(".venv").resolve())
+    snapshot = freeze(sha)
     env = dict(os.environ)
     env.pop("TMPDIR", None)
     jobs = {
@@ -69,8 +78,9 @@ def submit():
                 cmd = [
                     "sbatch",
                     "--parsable",
+                    f"--export=ALL,XFEL10572_STUDY={STUDY}",
                     f"--chdir={snapshot}",
-                    f"--job-name=c148-{sample}-g{gen}-{stage}",
+                    f"--job-name={JOB_PREFIX}-{sample}-g{gen}-{stage}",
                     f"--output={root}/%x-%A_%a.log",
                     "--kill-on-invalid-dep=yes",
                 ]

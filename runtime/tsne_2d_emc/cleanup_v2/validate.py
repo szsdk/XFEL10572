@@ -8,7 +8,7 @@ from pathlib import Path
 import emcfile as ef
 import numpy as np
 import polars as pl
-from prepare import ROOT
+from study import ROOT
 
 from xfel10572.emc_source import PatternSource, SAMPLES
 from xfel10572.emc_viewer import read_frame

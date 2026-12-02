@@ -9,11 +9,11 @@ import numpy as np
 import polars as pl
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.colors import PowerNorm
-from prepare import ROOT
+from study import BASELINE, ROOT
 from scipy.ndimage import median_filter
 from sklearn.metrics import adjusted_rand_score
 
-from xfel10572.emc_source import RESULTS, SAMPLES
+from xfel10572.emc_source import SAMPLES
 from xfel10572.emc_viewer import model_pixels
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -30,6 +30,9 @@ def read_fit(root, generation):
 def summarize(sample, gen, old_root, root):
     old_models, old = read_fit(old_root, gen)
     models, cleaned = read_fit(root, gen)
+    old = old.join(
+        cleaned.select("hit_id"), on="hit_id", how="semi", maintain_order="left"
+    )
     assert old["hit_id"].equals(cleaned["hit_id"])
     stats = json.loads((root / f"iter{gen:04d}/summary.json").read_text())
     assert len(models) == stats["registered"] and len(old) == stats["hits"]
@@ -174,7 +177,7 @@ def main():
         PdfPages(ROOT / "overlays.pdf") as conditions,
     ):
         for sample in SAMPLES:
-            old_root = RESULTS / "expanded-r40-400" / sample
+            old_root = BASELINE / sample
             root = ROOT / sample
             for gen in range(5):
                 stats, pairs, models, assignments = summarize(

@@ -4,7 +4,7 @@ import emcfile as ef
 import matplotlib.pyplot as plt
 import numpy as np
 import polars as pl
-from prepare import ROOT
+from study import ROOT
 from xfel10572.emc_source import PatternSource
 
 

@@ -8,7 +8,8 @@ import numpy as np
 import polars as pl
 from emcclassify import clcc, workflow
 from emcclassify.emc2d import ReconstructionConfig, reconstruct, score
-from prepare import ROOT, RELEASE
+from prepare import RELEASE, verify
+from study import ROOT, STUDY
 
 from xfel10572.emc_source import BEAM, PatternSource
 
@@ -245,12 +246,24 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not (ROOT / "inputs.json").is_file():
         raise ValueError("Missing verified input manifest")
+    if STUDY == "reject388":
+        products = json.loads((ROOT / "inputs.json").read_text())["products"]
+        for filename in ("excluded.parquet", f"{args.sample}/selection.parquet"):
+            verify((ROOT / filename, products[filename]))
+        rejected = pl.read_parquet(ROOT / "excluded.parquet", columns=["frame_id"])
+        allowed = pl.read_parquet(
+            ROOT / args.sample / "selection.parquet", columns=["frame_id"]
+        )
+        assert allowed.join(rejected, on="frame_id", how="semi").is_empty()
     root = ROOT / args.sample
     gen = args.generation
     if args.stage == "pilot":
         pilot(root)
     elif args.stage == "fit":
         for shard in range(args.index, bounds(gen)[1], args.stride):
+            if STUDY == "reject388" and not gen:
+                rel = f"{args.sample}/chunks/chunk_{shard:03d}.parquet"
+                verify((ROOT / rel, products[rel]))
             fit(root, gen, shard)
     elif args.stage == "register":
         register(root, gen)
@@ -258,5 +271,13 @@ if __name__ == "__main__":
         score_rows(root, gen, args.index, args.stride)
     elif args.stage == "next":
         workflow.next(root, gen, 128, 8000, 0.5, 333 + 1009 * gen, id_column="frame_id")
+        if STUDY == "reject388":
+            for i in range(128):
+                ids = pl.read_parquet(
+                    root / f"iter{gen:04d}/patterns/{i:04d}.parquet",
+                    columns=["frame_id"],
+                )
+                assert len(ids) == ids["frame_id"].n_unique() == 8000
+                assert ids.join(allowed, on="frame_id", how="anti").is_empty()
     else:
         embed(root, gen)
