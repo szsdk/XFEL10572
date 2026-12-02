@@ -6,7 +6,7 @@ import emcfile as ef
 import numpy as np
 import polars as pl
 
-from xfel10572.emc_source import BEAM, GEOMETRY
+from xfel10572.emc_source import BEAM, GEOMETRY, dataset_geometry
 
 
 def model_pixels(root, generation, model_id):
@@ -46,19 +46,23 @@ def filter_hits(rows, filters):
 
 
 @lru_cache(maxsize=2)
-def _frame_geometry(inner, outer):
-    detector = ef.detector(GEOMETRY)
+def _frame_geometry(inner, outer, path=GEOMETRY):
+    detector = ef.detector(path)
     radius = np.linalg.norm(detector.coor, axis=1)
     keep = (detector.mask == 0) & (radius >= inner) & (radius <= outer)
     return keep, ef.detector_renderer(detector[keep])
 
 
-def read_frame(row):
+def read_frame(row, workflow_root=None):
     """Assemble one measured bin4 pattern by its validated run-local EMC index."""
     patterns = BEAM / f"emc/bin4/r{row['run']:04d}.emc"
-    if not GEOMETRY.is_file() or not patterns.is_file():
+    digest = row.get("cleanup_geometry_sha256")
+    if digest and workflow_root is None:
+        raise ValueError("Cleaned frame preview requires its workflow directory")
+    path = dataset_geometry(workflow_root, digest)
+    if not path.is_file() or not patterns.is_file():
         return None
     inner, outer = (40, 400) if "photons_40_400" in row else (0, 350)
-    keep, renderer = _frame_geometry(inner, outer)
+    keep, renderer = _frame_geometry(inner, outer, path)
     frame = ef.file_patterns(patterns)[row["emc_id"]]
     return renderer.render(frame[keep])

@@ -225,7 +225,8 @@ def _(cohort_picker, pinned_root):
     workflow_root = (
         Path(pinned_root)
         if pinned_root
-        else RESULTS / "expanded-r40-400" / cohort_picker.value
+        else Path(mo.cli_args().get("results-root") or RESULTS / "expanded-r40-400")
+        / cohort_picker.value
     )
     return (workflow_root,)
 
@@ -275,6 +276,7 @@ def _(metadata, raw_assignments):
 def _(metadata):
     _fields = {
         "run": "Run",
+        "pulse_id": "Pulse position",
         "pump_laser_on": "Pump on",
         "laser_fluence_mj_cm2": "Fluence (mJ/cm²)",
         "delay_ps": "Delay (ps)",
@@ -446,10 +448,10 @@ def _(hit_table, model_hits):
 
 
 @app.cell(hide_code=True)
-def _(chosen_hits, inspect_frame):
+def _(chosen_hits, inspect_frame, workflow_root):
     mo.stop(not inspect_frame.value or chosen_hits.is_empty())
     frame_row = chosen_hits.sample(1).row(0, named=True)
-    measured_frame = read_frame(frame_row)
+    measured_frame = read_frame(frame_row, workflow_root)
     mo.vstack(
         [
             display_frame(measured_frame, frame_row),
@@ -464,6 +466,7 @@ def _(iteration_dir):
     export_path = mo.ui.text(
         value=str(
             Path("assets/results/tsne_2d_emc_viewer")
+            / iteration_dir.parent.parent.name
             / iteration_dir.parent.name
             / iteration_dir.name
             / "selection.parquet"

@@ -27,7 +27,7 @@ class Box:
         return ((xy >= self.lower) & (xy <= self.upper)).all(axis=1)
 
 
-def check_generation(root, g, n_hits, final_occupied):
+def check_generation(root, g, n_hits, final_occupied, expected_models=None):
     stage = root / f"iter{g:04d}"
     registry = pl.read_parquet(root / "model_registry" / f"{stage.name}.parquet")
     # Inspect the last new image in a generation, including a zero-hit winner set.
@@ -47,7 +47,9 @@ def check_generation(root, g, n_hits, final_occupied):
     )
     ids = models["model_id"].to_numpy()
     np.testing.assert_array_equal(ids, occupancy.sort("model_id")["model_id"])
-    assert len(models) == 256 + g * 512
+    assert len(models) == (
+        256 + g * 512 if expected_models is None else expected_models
+    )
     assert len(rows) == n_hits and len(defs["metadata"]) == n_hits
     assert rows["hit_id"].equals(
         pl.read_parquet(root / "selection.parquet", columns=["frame_id"])[
@@ -110,6 +112,9 @@ def check_edge_cases(subset):
 
     output_dir = Path("assets/results/tsne_2d_emc_viewer")
     output_dir.mkdir(parents=True, exist_ok=True)
+    # Slurm runs from a code snapshot inside assets. Use its resolved parent
+    # for the forbidden path so this check is independent of the working directory.
+    outside = Path("assets").resolve().parent / "outside-viewer-test.parquet"
     with TemporaryDirectory(dir=output_dir) as tmp:
         target = Path(tmp) / "rows.parquet"
         export_assignments(subset.reverse(), target)
@@ -126,7 +131,7 @@ def check_edge_cases(subset):
         )
         for invalid_rows, path in [
             (subset.clear(), Path(tmp) / "empty.parquet"),
-            (subset, Path("outside-viewer-test.parquet")),
+            (subset, outside),
         ]:
             try:
                 export_assignments(invalid_rows, path)
