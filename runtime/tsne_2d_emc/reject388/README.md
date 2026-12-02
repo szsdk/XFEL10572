@@ -59,3 +59,7 @@ source runtime/tsne_2d_emc/env.sh
 ```
 
 Each sample and generation exposes its model registry, occupancy, frame-level assignments and inherited pattern coordinates. The final comparison matches old and new partitions by retained canonical ID. The model-245 report distinguishes the refitted slot from the model with the largest overlap with its old G4 winners. Fixed-aperture contrasts use the CNI-149 geometry. Rotation and population changes can shift those contrasts during refitting.
+
+Once G4 training lists exist for all four cohorts, run `.venv/bin/python runtime/tsne_2d_emc/reject388/audit_training.py` from the project root with the environment above. The resulting `training-coverage.csv` counts rows and distinct retained IDs in each generation. Follow-up neighborhoods can share frames across fits.
+
+Across all seven retained selections, 36,395 frames have at least one v2 isolated-peak flag and 394 have an isolated-strip flag. Sixteen high-ratio ASIC observations span 15 retained rod frames. All exceed the confirmation ceiling of 1.12 photons per occupied site. Fifteen also fall below the 1,500-site occupancy threshold. These diagnostic flags alone cannot distinguish detector artifacts from diffraction.
