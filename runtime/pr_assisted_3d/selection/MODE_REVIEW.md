@@ -90,3 +90,27 @@ Use the locked project Python from an isolated checkout with shared
 See `release/release.json`, `release/discovery_decisions.parquet`, the
 per-stream plans, third replay audits, and per-lane Slurm receipts for
 membership, exclusions and the full lineage.
+
+## bp30-v2 results
+
+| Measure | A | B |
+| --- | ---: | ---: |
+| Targeted discovery frames | 558 | 537 |
+| v1 seeds eligible under all observed competitive modes | 122 / 245 | 118 / 223 |
+| v1 seeds eligible under at least one observed competitive mode | 230 / 245 | 209 / 223 |
+| Core seeds | 86 | 96 |
+| Ambiguity-sensitivity candidates | 462 | 420 |
+| Core polar totals, side-on to end-on | 1, 3, 20, 28, 34 | 0, 6, 21, 31, 38 |
+| Median core r40–400 photons | 2,467 | 2,336 |
+| Median sensitivity r40–400 photons | 810 | 772 |
+
+All 660 third-fit replays matched the archived summaries within the recorded
+tolerances. The refits contributed 8,760 independent starts. Stream A's
+most side-on core support occupies one azimuth cell and stream B has no
+core seed in that polar bin. The core is brighter than v1, whose median
+counts were 1,117 and 1,086. The measured sensitivity set and its
+per-cell envelope carry the remaining angular uncertainty into review.
+
+Validation verified all 222 v1 and 93 v2 receipts, 88 Slurm-task allocation
+records and 64 direct masked-annulus photon checks. The archived and v2
+reconstruction partitions match the frozen release byte for byte.
