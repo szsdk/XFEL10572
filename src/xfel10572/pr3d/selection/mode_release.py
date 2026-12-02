@@ -203,7 +203,7 @@ def stream_release(root, release, stream):
             pl.col.seed_eligible | (pl.col.best_polar_bin < 2) | pl.col.saved_size_flip
         )
         ranked = rank_seeds(
-            decisions.filter(admissible).with_columns(
+            decisions.filter(admissible).drop("selection_rank").with_columns(
                 seed_eligible=pl.lit(True),
                 polar_bin=pl.col.best_polar_bin.cast(pl.Int8),
                 azimuth_bin=pl.col.best_azimuth_bin.cast(pl.Int8),
