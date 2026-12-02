@@ -83,7 +83,7 @@ class Likelihood:
             self.reference_diameter, max_frequency,
         )
         self.side = np.int32(self.table.shape[-1])
-        self.q = cp.ascontiguousarray(q_scaled, dtype=cp.float32)
+        self.q = cp.asarray(q_scaled, dtype=cp.float32, order="C")
         self.exposure = cp.asarray(exposure, dtype=cp.float32)
         self.pixels = np.int32(len(q))
         if not np.all(np.isfinite(exposure) & (exposure > 0)):

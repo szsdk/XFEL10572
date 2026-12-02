@@ -23,7 +23,7 @@ def fit_counts(likelihood: Likelihood, counts, seed):
     config = likelihood.config
     n_frames = len(counts)
     n_chains = config["chains"]
-    data = cp.ascontiguousarray(counts, dtype=cp.float32)
+    data = cp.asarray(counts, dtype=cp.float32, order="C")
     photons = data.sum(axis=1)
     if not bool(cp.all(photons > 0)):
         raise ValueError("Cannot fit an empty diffraction frame")
