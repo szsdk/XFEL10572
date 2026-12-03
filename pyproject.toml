@@ -34,6 +34,9 @@ dependencies = [
 ]
 
 [project.scripts]
+spb-run-db = "xfel10572.vds.run_info:main"
+spb-vds-meta = "xfel10572.vds.frames:main"
+spb-vds-meta-jobs = "xfel10572.vds.build_manifest:main"
 xfel10572 = "xfel10572:main"
 xfel10572-pr3d-emc = "xfel10572.pr3d.emc.__main__:main"
 

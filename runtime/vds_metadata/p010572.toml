@@ -1,0 +1,12 @@
+[experiment]
+vds_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/vds"
+events_dir = "/gpfs/exfel/u/scratch/SPB/202601/p010572/events"
+run_info_file = "../../assets/run_info.csv"
+metadata_dir = "../../assets/results/vds_metadata/vds"
+run_database_file = "../../assets/results/vds_metadata/vds/run_sample_info.parquet"
+
+[slurm]
+partition = "upex"
+max_parallel = 0
+time = "01:00:00"
+memory = "4G"
